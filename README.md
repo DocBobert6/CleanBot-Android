@@ -43,12 +43,14 @@ other-platform mode in this app.
 This matters, so it is stated plainly: Shizuku and Canta are separate
 apps with separate signatures, and Shizuku must run as its own server
 process. This app only carries the Shizuku client library
-(`dev.rikka.shizuku:api`, version 13.1.5, pinned in
-`gradle/libs.versions.toml`). That pin is not claimed as verified or
-as the latest published artifact: it rests on web-search corroboration
-only, and CI resolving the dependency from Maven Central is the proof.
-If CI cannot resolve it, that is the first thing to fix. Do not confuse
-the server version (13.7.0) with the client library version (13.1.5),
+(`dev.rikka.shizuku:api`, version 13.1.0, pinned in
+`gradle/libs.versions.toml`). That pin is deliberate, not the latest
+published artifact: 13.1.0 is the newest version whose
+`Shizuku.newProcess` is public — 13.1.1 through 13.1.5 made it
+private, which breaks running shell commands (verified against the
+published AARs; CI proved it). Do not upgrade past 13.1.0 without
+rewriting `runShell` in `ShizukuManager.kt`. Do not confuse
+the server version (13.7.0) with the client library version (13.1.0),
 and do not assume the server embeds that exact client version — that
 has not been verified either. None of Shizuku, Canta, Hail, or App
 Manager is bundled in this APK: each is a separate app with its own
@@ -228,7 +230,7 @@ not `./gradlew`, because no wrapper jar is staged in this project.
 settings.gradle.kts          rootProject.name "CleanBot"
 build.gradle.kts             root build file
 gradle.properties            JVM args, AndroidX, Kotlin code style
-gradle/libs.versions.toml    versions, incl. Shizuku client 13.1.5 (pinned)
+gradle/libs.versions.toml    versions, incl. Shizuku client 13.1.0 (pinned)
 app/build.gradle.kts         applicationId, SDK levels, version 0.1.0 / code 1
 app/proguard-rules.pro       release ProGuard rules (minify off)
 app/src/main/AndroidManifest.xml   single Activity, Shizuku provider, queries

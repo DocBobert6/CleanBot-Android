@@ -18,7 +18,9 @@ import java.io.InputStreamReader
  * - Shizuku itself is a separate app (thedjchi fork v13.7.0 for Android 17).
  *   It cannot be bundled inside this APK: it is a separate app with its own
  *   signature and it must run as its own server process. This app only
- *   carries the Shizuku client library (dev.rikka.shizuku:api 13.1.5).
+ *   carries the Shizuku client library (dev.rikka.shizuku:api 13.1.0).
+ *   13.1.0 is pinned deliberately: it is the newest version whose
+ *   [Shizuku.newProcess] is public (13.1.1+ made it private).
  * - When the Shizuku server is running, this app binds through the
  *   Shizuku API, asks the user for permission once (a Shizuku-managed
  *   dialog), and then runs shell package commands as the Shizuku user

@@ -1,8 +1,12 @@
 [versions]
-# Pinned 2026-11-30. Shizuku client library 13.1.5, pinned — not claimed
-# as verified or latest (web-search corroboration only; CI resolving it
-# from Maven Central is the proof). Do not confuse the server version
-# (thedjchi Shizuku 13.7.0) with the client library version (13.1.5).
+# Pinned 2026-11-30. Shizuku client library 13.1.0, pinned — not claimed
+# as verified or latest. 13.1.0 is the newest version whose
+# Shizuku.newProcess is public: verified against the published AARs,
+# 13.1.1 through 13.1.5 made it private, which breaks runShell in
+# ShizukuManager.kt (CI proved it on 2026-11-30). Do not upgrade past
+# 13.1.0 without rewriting runShell to another API. Do not confuse the
+# server version (thedjchi Shizuku 13.7.0) with the client library
+# version (13.1.0).
 agp = "8.13.0"
 kotlin = "2.2.0"
 kotlinSerialization = "1.9.0"
@@ -11,7 +15,7 @@ coreKtx = "1.16.0"
 lifecycleRuntimeCompose = "2.9.2"
 activityCompose = "1.10.1"
 datastorePreferences = "1.1.7"
-shizuku = "13.1.5"
+shizuku = "13.1.0"
 robolectric = "4.14.1"
 junit = "4.13.2"
 junitExt = "1.2.1"

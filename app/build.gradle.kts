@@ -61,12 +61,14 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.kotlinx.serialization.json)
 
-    // Shizuku client library, Maven Central, pinned at 13.1.5.
-    // That pin is not claimed as verified or latest: it rests on
-    // web-search corroboration only, and CI resolving it from Maven
-    // Central is the proof. The server app itself is NOT bundled: it
-    // is a separate app with its own signature and must be installed
-    // separately (thedjchi Shizuku 13.7.0 for Android 17).
+    // Shizuku client library, Maven Central, pinned at 13.1.0.
+    // 13.1.0 is the newest version with a public Shizuku.newProcess:
+    // 13.1.1 through 13.1.5 made it private (verified against the
+    // published AARs), which breaks runShell below — CI proved it.
+    // Do not upgrade past 13.1.0 without rewriting runShell.
+    // The server app itself is NOT bundled: it is a separate app
+    // with its own signature and must be installed separately
+    // (thedjchi Shizuku 13.7.0 for Android 17).
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
 
