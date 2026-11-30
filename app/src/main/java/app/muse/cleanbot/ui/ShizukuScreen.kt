@@ -145,12 +145,13 @@ fun ShizukuScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
         if (bridge == Bridge.SHEVERY) {
             WarningCard(
                 "Shevery support is new in this build. CleanBot talks to " +
-                    "Shevery through the same Shizuku API, and no " +
-                    "Compatibility Stub should be needed — but the Shevery " +
-                    "path has not yet been tested on a real phone with " +
-                    "CleanBot itself. If anything behaves oddly with " +
-                    "Shevery, switch back to Shizuku on this screen and " +
-                    "say so in the report.",
+                    "Shevery through the same Shizuku API. Shevery 14.6 " +
+                    "and later deprecate the Shizuku API in favour of the " +
+                    "native Shevery API — if Shevery never shows as " +
+                    "running after starting it, enable Compatibility " +
+                    "Stubs in Shevery's Settings, then tap Check again. " +
+                    "The bridge path has not yet been tested on a real " +
+                    "phone with CleanBot itself.",
             )
         }
 
