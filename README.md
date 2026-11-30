@@ -1,5 +1,9 @@
 # CleanBot — Muse version (Android only)
 
+> **Archived — 2026-11-30.** This project is complete and no longer maintained. The author is done with it. The code, the releases and this document stay public for anyone to use, fork or carry forward. Issues and pull requests will not be answered. If you pick it up, the "Ideas to take it forward" section below is where the author would have gone next.
+
+Final version: **0.2.1** (versionCode 5), released 2026-11-30.
+
 Repo: **DocBobert6/CleanBot-Android**. App name: **CleanBot**.
 This is a fork of Mingo07-dev/Clean_your_phone, renamed to
 CleanBot-Android. The app in this repo is a new Android app, not the
@@ -16,22 +20,46 @@ other-platform mode in this app.
 
 - App name: **CleanBot**
 - App ID: `app.muse.cleanbot`
-- Version: **0.2.1** (versionCode 5) — bridge fix: the Shizuku
-  provider authority is corrected to `app.muse.cleanbot.shizuku`
-  (v0.2.0 shipped `.shizuku.provider`, so the server never delivered
-  the binder and the bridge never showed as running on-device),
-  Bridge guidance no longer claims no Compatibility Stub is needed.
-  v0.2.0-build3 shipped 2026-11-30 (release v0.2.0-build3); Build 2
-  shipped 2026-11-30 (release v0.2.0-build2); Build 1 shipped
-  2026-11-30 (release v0.2.0-build1); v0.1.0 shipped 2026-11-30
-  (release v0.1.0).
 - Target phone: Pixel 10a, Android 17 QPR3
 - minSdk 31, targetSdk 37, compileSdk 37
 - Distribution: **GitHub releases only**, numbered releases
-- Status: **v0.2.1 released** (release v0.2.1). A release is
-  published only after CI is green and the APK is verified from a
-  download of the release artifact. Do not treat this README as
-  evidence the app is built or released.
+
+## What's done
+
+Final version: **0.2.1** (versionCode 5), released 2026-11-30. Every release was published only after CI was green and the APK was verified from a download of the CI artifact (package, version, signature, SHA-256, permissions).
+
+- **v0.1.0** — the app itself: 8-phase workflow (interview → blocking backup gate → bridge ready → deep scan → explained Remove/Keep/Ask review table → approve exact list → apply in small reversible batches → re-scan + test checklist), security audit, removal log with restore, close-down. Bundled data: never_remove (84), bloat catalog (88), UDL badges (45), conservative preset (23), moderate preset (70), security audit (13 checks). Shizuku client library pinned at 13.1.0 (see below). No INTERNET permission, by design.
+- **v0.2.0 Build 1** — review-table search/filter/sort by risk and size; per-app size, foreground time and data use for the last 7 days (usage access; foreground time is the battery proxy — Android exposes no per-app background battery).
+- **v0.2.0 Build 2** — export/import of the removal log and presets; Canta-format preset export (verified against Canta's own `PresetJson.kt`); deep-links to App Manager details and Hail freeze; Shizuku-or-Shevery bridge choice.
+- **v0.2.0 Build 3** — scheduled re-scan reminder (weekly/fortnightly/monthly; returned apps listed by name; in-app banner if notifications denied); bridge-stopped notice after reboot; backup re-confirmation before each batch; undo prompt after each batch.
+- **v0.2.1** — the bridge fix: the Shizuku provider authority corrected to `app.muse.cleanbot.shizuku` (v0.2.0 shipped `.shizuku.provider`, so the server never delivered the binder and the bridge never showed as running on a real phone); honest Bridge guidance text; regression test + CI check on the authority.
+
+What was proven on a real phone: the v0.2.1 APK installs and runs (the bridge fix is in the built APK's manifest, verified). What was NOT proven on a real phone at archive time: the Bridge screen showing Shevery (or Shizuku) as running — the binder-delivery proof is still owed by whoever picks this up. See "What isn't done".
+
+## What isn't done
+
+- **On-device bridge proof.** The v0.2.1 authority fix is verified in the built APK, but no one has yet confirmed the Bridge screen showing a running bridge on a real phone with this build. That is the first thing to check.
+- **The phone clean itself.** The app was built to clean the author's Pixel 10a, but the full clean (interview → backup → scan → removal) was never run through the app. The October 2026 manual de-Google of that phone used Shizuku + Canta directly, not CleanBot.
+- **Release APKs are not attached to releases.** The GitHub connector used for publishing returns 401 on uploads.github.com, so releases carry no APK file. The APK is in the CI `cleanbot-debug` artifact of the linked run (needs GitHub sign-in; artifacts expire).
+- **Each build needs uninstall first.** Every CI run generates its own debug keystore, so each release has a different debug certificate and will not install over the previous one.
+- **Canta preset import on-device untested.** The export format was verified against Canta's source; importing a CleanBot-exported preset in real Canta on a phone was never tested.
+- **Shevery native API not integrated.** CleanBot talks to Shevery through the Shizuku API only. Shevery 14.6+ deprecates that API in favour of its native Shevery API; Compatibility Stubs are the fallback.
+- **Bundled lists are static.** The bloat catalog and UDL badges are snapshots bundled in `assets/`; there is no update mechanism (and no INTERNET permission to fetch one).
+- **iPhone mode deliberately dropped.** The original project reviewed iPhone privacy too; this fork is Android only, by decision.
+- **No stable signing key.** All releases are CI debug builds. There is no release keystore, no Play Store listing.
+
+## Ideas to take it forward
+
+These are the author's own notes for whoever picks this up. None of them is started.
+
+- **AI research engine (Groq, free).** Replace the static bundled lists as the research engine: after the scan, send the package list (names, labels, sizes) plus device model and Android version to a free LLM API and get back a per-app verdict with reasons, then build the same explained table and let the user confirm the exact list at the end. Groq's free tier (no card) covers `openai/gpt-oss-120b` at 30 requests/min, 1,000/day, 8,000 tokens/min, 200,000 tokens/day — a full scan runs to roughly tens of thousands of tokens, so a scan or two a day fits, falling back to the bundled lists if the cap is hit. Groq does not retain inference data by default. Design it with hard guards: the never-remove list stays a veto the AI can never override, anything the AI is unsure about goes to Ask, never Remove, and the bundled UAD data is fed to it as grounding. Bring-your-own-key: the user pastes their own free Groq key into settings (never bundle a key in the APK — it would be scraped). The real cost: the app would need the INTERNET permission, reversing this project's deliberate no-network design, and the package list would leave the phone. Alternatives with the same shape: Google Gemini free tier (widest free model list, but free-tier prompts may be used to improve Google's products) or OpenRouter `:free` models (20/min, 50/day — too thin for a full scan unless you pay $10 once for 1,000/day). An on-device model (Ollama-style) would keep everything offline, but quality and size make it a poor fit for this job.
+- **Shevery native API.** Integrate Shevery's own `shevery-api` module so the bridge works natively as the Shizuku API path ages out.
+- **Stable release signing.** Add a release keystore (kept out of the repo) so updates install over previous builds instead of forcing uninstall each time.
+- **Attach APKs to releases.** Needs an upload path that works — the current publisher gets 401 on uploads.github.com. A maintainer with a working token, or the `gh` CLI in CI, would fix this.
+- **Full UAD bundle.** Bundle the complete Universal Android Debloater list instead of the 45-badge subset, with a version stamp.
+- **Backup deep-link.** Link Swift Backup / Google backup from the backup gate instead of only checking boxes.
+- **Per-app battery.** UsageStats already gives foreground time; surface more of what UsageStats offers (standby buckets, last-used) in the review table.
+- **Scheduled scans.** Build 3 added the reminder; the scan itself could run on a schedule and report only the diff.
 
 ## Requirements
 
