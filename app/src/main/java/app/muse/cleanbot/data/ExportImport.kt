@@ -38,7 +38,15 @@ private val PACKAGE_NAME_REGEX =
 
 fun isValidPackageName(name: String): Boolean = PACKAGE_NAME_REGEX.matches(name)
 
-private val prettyJson = Json { prettyPrint = true }
+/**
+ * NOTE: `encodeDefaults = true` is load-bearing. kotlinx.serialization
+ * defaults it to false, so a property holding its default value is
+ * dropped from the output — and `CantaPresetExport.version` defaults
+ * to `"1.0"`, so the `version` key vanished from the export entirely
+ * (caught by `ExportImportTest` on CI, 2026-11-30). Canta's own
+ * exporter always writes `version`, so this must too.
+ */
+private val prettyJson = Json { prettyPrint = true; encodeDefaults = true }
 private val lenientJson = Json { ignoreUnknownKeys = true }
 
 /** The exact JSON Canta itself writes when it exports a preset. */
