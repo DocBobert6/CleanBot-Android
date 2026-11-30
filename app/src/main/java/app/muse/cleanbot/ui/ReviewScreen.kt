@@ -1,5 +1,7 @@
 package app.muse.cleanbot.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
@@ -37,6 +39,42 @@ import app.muse.cleanbot.data.usageLine
 fun ReviewScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
     val scan by viewModel.scan.collectAsState()
     var filter by remember { mutableStateOf(ReviewFilter()) }
+    var message by remember { mutableStateOf("") }
+
+    // Build 2 (v0.2.0): export the approved list as a preset, and
+    // import a preset back. Saving uses the storage-access framework:
+    // the user picks where the file goes, no storage permission needed.
+    val exportCantaLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.writeTextToUri(uri, viewModel.exportCantaPresetJson()) { ok ->
+                message = if (ok) "Canta preset saved." else "Could not save the preset."
+            }
+        }
+    }
+    val exportCleanBotLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.writeTextToUri(uri, viewModel.exportCleanBotPresetJson()) { ok ->
+                message = if (ok) "CleanBot preset saved." else "Could not save the preset."
+            }
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.readTextFromUri(uri) { text ->
+                if (text == null) {
+                    message = "Could not read that file."
+                } else {
+                    viewModel.importPresetText(text) { message = it }
+                }
+            }
+        }
+    }
 
     ScreenColumn(modifier) {
         PhaseHeading(
@@ -67,6 +105,33 @@ fun ReviewScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
                 "never-remove list.",
             style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
         )
+
+        Text("Export the approved list (apps marked Remove) as a preset:")
+        OutlinedButton(
+            onClick = { exportCantaLauncher.launch("cleanbot-approved.json") },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Export as Canta preset") }
+        Text(
+            "Canta's own format — import it in Canta under Presets > " +
+                "Import preset, then review the selection before applying. " +
+                "On-device import in real Canta is still to be tested.",
+            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+        )
+        OutlinedButton(
+            onClick = { exportCleanBotLauncher.launch("cleanbot-preset.json") },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Export as CleanBot preset") }
+        OutlinedButton(
+            onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Import a preset (CleanBot or Canta)") }
+        Text(
+            "Import marks matching apps in this scan for removal. Apps " +
+                "in the preset that are not on this phone are reported, " +
+                "not guessed at.",
+            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+        )
+        if (message.isNotBlank()) Text(message)
 
         QuestionField(
             label = "Search by app name or package",
@@ -133,7 +198,9 @@ fun ReviewScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
         )
         Text("Showing ${shown.size} of ${result.packages.size} apps.")
         for (pkg in shown) {
-            PackageRow(pkg) { suggestion -> viewModel.setSuggestion(pkg.packageName, suggestion) }
+            PackageRow(pkg, viewModel, { message = it }) { suggestion ->
+                viewModel.setSuggestion(pkg.packageName, suggestion)
+            }
         }
 
         NavRow(
@@ -148,6 +215,8 @@ fun ReviewScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
 @Composable
 private fun PackageRow(
     pkg: app.muse.cleanbot.data.ScannedPackage,
+    viewModel: AppViewModel,
+    onMessage: (String) -> Unit,
     onSuggestion: (Suggestion) -> Unit,
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -187,6 +256,28 @@ private fun PackageRow(
                     }
                 }
             }
+            // Build 2 (v0.2.0): deep-links. App Manager opens this
+            // app's details page; Hail freezes it instead of removing
+            // it. Freezing is a review-time helper, not a removal —
+            // re-scan to see the change.
+            androidx.compose.foundation.layout.Row(
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = { onMessage(viewModel.openInAppManager(pkg.packageName)) },
+                ) { Text("App Manager") }
+                OutlinedButton(
+                    onClick = { onMessage(viewModel.freezeWithHail(pkg.packageName)) },
+                ) { Text("Freeze (Hail)") }
+                OutlinedButton(
+                    onClick = { onMessage(viewModel.openInHail(pkg.packageName)) },
+                ) { Text("Open in Hail") }
+            }
+            Text(
+                "Freeze works at once only for apps already added in Hail. " +
+                    "For a new app, use “Open in Hail” and tap Freeze there.",
+                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+            )
         }
     }
 }

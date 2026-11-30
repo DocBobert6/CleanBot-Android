@@ -12,11 +12,12 @@ import app.muse.cleanbot.data.Phase
 
 /**
  * Close-down. At the end, the user is prompted to turn wireless
- * debugging off and stop Shizuku.
+ * debugging off and stop the bridge (Shizuku or Shevery).
  */
 @Composable
 fun CloseDownScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
     val log by viewModel.log.collectAsState()
+    val bridge by viewModel.bridge.collectAsState()
     val removed = log.count { !it.restored }
 
     ScreenColumn(modifier) {
@@ -32,8 +33,8 @@ fun CloseDownScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
             onChange = {},
         )
         CheckRow(
-            "Stop Shizuku",
-            "Open the Shizuku app and stop the service. It will need to be started again after the next reboot if you clean again.",
+            "Stop ${bridge.displayName}",
+            "Open the ${bridge.displayName} app and stop the service. It will need to be started again after the next reboot if you clean again.",
             checked = false,
             onChange = {},
         )

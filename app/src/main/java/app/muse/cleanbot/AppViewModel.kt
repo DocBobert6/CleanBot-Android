@@ -1,12 +1,15 @@
 package app.muse.cleanbot
 
 import android.app.Application
+import android.net.Uri
 import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.muse.cleanbot.data.AppStore
 import app.muse.cleanbot.data.BackupChecklist
+import app.muse.cleanbot.data.Bridge
 import app.muse.cleanbot.data.BundledDataLoader
+import app.muse.cleanbot.data.DeepLinkResult
 import app.muse.cleanbot.data.InterviewAnswers
 import app.muse.cleanbot.data.PackageRepository
 import app.muse.cleanbot.data.Phase
@@ -17,11 +20,19 @@ import app.muse.cleanbot.data.ShizukuManager
 import app.muse.cleanbot.data.Suggestion
 import app.muse.cleanbot.data.TestChecklist
 import app.muse.cleanbot.data.UsageStatsCollector
+import app.muse.cleanbot.data.buildCantaPresetJson
+import app.muse.cleanbot.data.buildCleanBotPresetJson
+import app.muse.cleanbot.data.buildRemovalLogJson
+import app.muse.cleanbot.data.mergeRemovalLogs
+import app.muse.cleanbot.data.parsePresetJson
+import app.muse.cleanbot.data.parseRemovalLogJson
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -73,6 +84,27 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val _shizukuState = MutableStateFlow(ShizukuManager.State.NOT_INSTALLED)
     val shizukuState: StateFlow<ShizukuManager.State> = _shizukuState.asStateFlow()
 
+    /**
+     * Build 2 (v0.2.0): the privilege bridge — Shizuku or Shevery.
+     * The stored choice wins; with no stored choice the default is
+     * whichever bridge is installed (Shizuku first).
+     */
+    private val _bridge = MutableStateFlow(Bridge.SHIZUKU)
+    val bridge: StateFlow<Bridge> = _bridge.asStateFlow()
+
+    fun installedBridges(): Set<Bridge> = shizuku.installedBridges()
+
+    fun selectBridge(bridge: Bridge) {
+        _bridge.value = bridge
+        shizuku.selectedBridge = bridge
+        viewModelScope.launch { store.saveBridge(bridge) }
+        refreshShizukuState()
+    }
+
+    fun refreshShizukuState() {
+        _shizukuState.value = shizuku.currentState()
+    }
+
     /** Build 1 (v0.2.0): whether usage access is granted, so the scan
      *  and review screens can show per-app size / foreground time /
      *  data use — or guide the user to grant it. */
@@ -98,6 +130,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _log.value = store.removalLog.first()
             val saved = runCatching { Phase.valueOf(store.phase.first()) }.getOrDefault(Phase.INTERVIEW)
             _phase.value = saved
+            // Bridge choice: the stored pick wins; otherwise default
+            // to whichever bridge is installed (Shizuku first).
+            val stored = Bridge.fromStoredName(store.bridge.first())
+            val chosen = stored ?: Bridge.chooseDefault(shizuku.installedBridges())
+            if (chosen != null) {
+                _bridge.value = chosen
+                shizuku.selectedBridge = chosen
+            }
+            refreshShizukuState()
         }
         refreshShizukuState()
         refreshUsageAccess()
@@ -106,10 +147,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     override fun onCleared() {
         shizuku.stopListening()
         super.onCleared()
-    }
-
-    fun refreshShizukuState() {
-        _shizukuState.value = shizuku.currentState()
     }
 
     fun goTo(phase: Phase) {
@@ -262,5 +299,142 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _log.value = store.removalLog.first()
             onDone(restored)
         }
+    }
+
+    // ---- Build 2 (v0.2.0): export / import, and deep-links. ----
+
+    /** The removal log as JSON text, ready to save to a file. */
+    fun exportLogJson(): String = buildRemovalLogJson(_log.value)
+
+    /** The approved removal list as a Canta preset (JSON text). */
+    fun exportCantaPresetJson(): String {
+        val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        return buildCantaPresetJson(
+            name = "CleanBot approved $date",
+            description = "Approved for removal by CleanBot on $date. " +
+                "Import in Canta: Presets > Import preset, then review " +
+                "the selection before applying.",
+            packages = approvedList().map { it.packageName },
+            createdDateMillis = System.currentTimeMillis(),
+        )
+    }
+
+    /** The approved removal list as a CleanBot preset (JSON text). */
+    fun exportCleanBotPresetJson(): String =
+        buildCleanBotPresetJson(
+            Preset(
+                name = "CleanBot approved",
+                description = "Approved for removal by CleanBot. " +
+                    "Re-import to pre-select the same packages.",
+                packages = approvedList().map { it.packageName },
+            )
+        )
+
+    /** Write text to a document the user picked. Runs off the main thread. */
+    fun writeTextToUri(uri: Uri, text: String, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val ok = runCatching {
+                withContext(Dispatchers.IO) {
+                    getApplication<Application>().contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(text.toByteArray(Charsets.UTF_8))
+                    } ?: throw IllegalStateException("Could not open the file")
+                }
+            }.isSuccess
+            onDone(ok)
+        }
+    }
+
+    /** Read text from a document the user picked. Runs off the main thread. */
+    fun readTextFromUri(uri: Uri, onDone: (String?) -> Unit) {
+        viewModelScope.launch {
+            val text = runCatching {
+                withContext(Dispatchers.IO) {
+                    getApplication<Application>().contentResolver.openInputStream(uri)?.use { input ->
+                        input.bufferedReader(Charsets.UTF_8).readText()
+                    }
+                }
+            }.getOrNull()
+            onDone(text)
+        }
+    }
+
+    /** Import a removal log from JSON text. Returns a user-facing message. */
+    fun importLogText(text: String, onDone: (String) -> Unit) {
+        viewModelScope.launch {
+            val imported = parseRemovalLogJson(text)
+            if (imported == null) {
+                onDone("That file is not a CleanBot removal log.")
+                return@launch
+            }
+            val (merged, fresh) = mergeRemovalLogs(_log.value, imported)
+            if (fresh == 0) {
+                onDone("No new entries — everything in that file is already in the log.")
+                return@launch
+            }
+            store.replaceLog(merged)
+            _log.value = store.removalLog.first()
+            onDone("Imported $fresh new log entr${if (fresh == 1) "y" else "ies"}.")
+        }
+    }
+
+    /**
+     * Import a preset from JSON text — CleanBot's own shape or Canta's.
+     * Matching packages in the current scan are marked REMOVE; the rest
+     * are reported as not on this phone. Returns a user-facing message.
+     */
+    fun importPresetText(text: String, onDone: (String) -> Unit) {
+        viewModelScope.launch {
+            val parsed = parsePresetJson(text)
+            if (parsed == null) {
+                onDone("That file is not a preset — not CleanBot's shape, nor Canta's.")
+                return@launch
+            }
+            val current = _scan.value
+            if (current == null) {
+                onDone("No scan yet — run the scan first, then import the preset.")
+                return@launch
+            }
+            val onPhone = current.packages.map { it.packageName }.toSet()
+            val found = parsed.packages.filter { it in onPhone }
+            val missing = parsed.packages.size - found.size
+            _scan.value = current.copy(
+                packages = current.packages.map {
+                    if (it.packageName in found && !it.isNeverRemove) it.copy(suggestion = Suggestion.REMOVE) else it
+                }
+            )
+            val format = if (parsed.format == "canta") "Canta" else "CleanBot"
+            onDone(
+                "Imported “${parsed.name}” ($format): marked ${found.size} app(s) " +
+                    "for removal" +
+                    if (missing > 0) "; $missing listed app(s) are not on this phone." else "."
+            )
+        }
+    }
+
+    /** Open one app's details in App Manager. Returns a user-facing message. */
+    fun openInAppManager(packageName: String): String = when (shizuku.openInAppManager(packageName)) {
+        DeepLinkResult.SENT -> "Opened $packageName in App Manager."
+        DeepLinkResult.TARGET_NOT_INSTALLED -> "App Manager is not installed — its install page was opened."
+        DeepLinkResult.NO_HANDLER -> "App Manager could not open that app."
+    }
+
+    /**
+     * Freeze one app through Hail. Direct freeze only works for an app
+     * already added in Hail — see `ShizukuManager.freezeWithHail`.
+     */
+    fun freezeWithHail(packageName: String): String = when (shizuku.freezeWithHail(packageName)) {
+        DeepLinkResult.SENT -> "Freeze sent to Hail for $packageName. " +
+            "Hail only freezes apps already added in Hail — if it " +
+            "reports “Package not checked”, use “Open in Hail” below " +
+            "and tap Freeze there. Re-scan to see the change."
+        DeepLinkResult.TARGET_NOT_INSTALLED -> "Hail is not installed — its install page was opened."
+        DeepLinkResult.NO_HANDLER -> "Hail could not take that freeze request."
+    }
+
+    /** Open Hail's per-app sheet (Launch / Freeze / Unfreeze). */
+    fun openInHail(packageName: String): String = when (shizuku.openInHail(packageName)) {
+        DeepLinkResult.SENT -> "Opened $packageName in Hail — tap Freeze there."
+        DeepLinkResult.TARGET_NOT_INSTALLED -> "Hail is not installed — its install page was opened."
+        DeepLinkResult.NO_HANDLER -> "Hail could not open that app."
     }
 }

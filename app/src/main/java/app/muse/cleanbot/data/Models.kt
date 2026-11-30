@@ -20,7 +20,7 @@ enum class Phase {
         get() = when (this) {
             INTERVIEW -> "1 · Interview"
             BACKUP -> "2 · Backup"
-            SHIZUKU -> "3 · Shizuku ready"
+            SHIZUKU -> "3 · Bridge ready"
             SCAN -> "4 · Deep scan"
             SECURITY -> "Security audit"
             REVIEW -> "5 · Review"

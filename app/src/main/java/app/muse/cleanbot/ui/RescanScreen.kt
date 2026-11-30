@@ -15,10 +15,11 @@ import app.muse.cleanbot.data.Phase
 import app.muse.cleanbot.data.TestChecklist
 
 /**
- * Phase 7 — Re-scan and test. After a reboot (Shizuku must be re-started
- * after every reboot), re-scan and show only the differences: apps that
- * came back after sign-in or updates, new items, and confirmation that
- * everything named in the interview is still present.
+ * Phase 7 — Re-scan and test. After a reboot (the bridge must be
+ * re-started after every reboot), re-scan and show only the
+ * differences: apps that came back after sign-in or updates, new
+ * items, and confirmation that everything named in the interview is
+ * still present.
  */
 @Composable
 fun RescanScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
@@ -30,7 +31,7 @@ fun RescanScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
     ScreenColumn(modifier) {
         PhaseHeading(
             "Re-scan and test",
-            "Reboot first, then start Shizuku again — it must be re-started " +
+            "Reboot first, then start the bridge again — it must be re-started " +
                 "after every reboot. Re-scan and compare: apps that came back " +
                 "after sign-in or updates, new items, and confirmation that " +
                 "everything named in the interview is still present.",
