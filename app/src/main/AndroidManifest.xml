@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  CleanBot — Muse version, Android only.
+  No INTERNET permission: all reference data is bundled in assets/ and
+  every install link opens in the browser through an intent.
+  QUERY_ALL_PACKAGES is needed for the full package scan. This app is
+  distributed through GitHub releases only, never through a store that
+  restricts broad package visibility.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Full package list for the deep scan (Phase 3). GitHub-only distribution. -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+
+    <!-- Shizuku client permission, granted through the Shizuku app itself. -->
+    <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
+
+    <queries>
+        <!-- Shizuku server app (thedjchi fork v13.7.0 for Android 17). -->
+        <package android:name="moe.shizuku.privileged.api" />
+        <!-- Companion remover apps offered as separate installs. -->
+        <package android:name="io.github.samolego.canta" />
+        <package android:name="me.hail" />
+        <package android:name="io.github.muntashirakon.AppManager" />
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+    </queries>
+
+    <application
+        android:name=".CleanBotApp"
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.CleanBot">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:theme="@style/Theme.CleanBot">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Shizuku provider: lets the Shizuku server bind to this app. -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="app.muse.cleanbot.shizuku.provider"
+            android:exported="true"
+            android:multiprocess="false"
+            android:enabled="true" />
+    </application>
+
+</manifest>

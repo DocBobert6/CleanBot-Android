@@ -1,0 +1,97 @@
+package app.muse.cleanbot.data
+
+import android.content.Context
+import android.content.pm.PackageManager
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "cleanbot")
+
+/**
+ * Persistent state: interview answers, the blocking backup checklist,
+ * the removal log, and the final test checklist. Stored on-device only,
+ * in DataStore. Nothing here leaves the phone.
+ */
+class AppStore(private val context: Context) {
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    private val interviewKey = stringPreferencesKey("interview_json")
+    private val backupKey = stringPreferencesKey("backup_json")
+    private val logKey = stringPreferencesKey("removal_log_json")
+    private val testKey = stringPreferencesKey("test_json")
+    private val batchKey = stringPreferencesKey("batch_count")
+    private val phaseKey = stringPreferencesKey("phase")
+
+    val interview: Flow<InterviewAnswers> = context.dataStore.data.map { prefs ->
+        prefs[interviewKey]?.let { runCatching { json.decodeFromString<InterviewAnswers>(it) }.getOrNull() }
+            ?: InterviewAnswers()
+    }
+
+    val backup: Flow<BackupChecklist> = context.dataStore.data.map { prefs ->
+        prefs[backupKey]?.let { runCatching { json.decodeFromString<BackupChecklist>(it) }.getOrNull() }
+            ?: BackupChecklist()
+    }
+
+    val removalLog: Flow<List<RemovalLogEntry>> = context.dataStore.data.map { prefs ->
+        prefs[logKey]?.let { runCatching { json.decodeFromString<List<RemovalLogEntry>>(it) }.getOrNull() }
+            ?: emptyList()
+    }
+
+    val testChecklist: Flow<TestChecklist> = context.dataStore.data.map { prefs ->
+        prefs[testKey]?.let { runCatching { json.decodeFromString<TestChecklist>(it) }.getOrNull() }
+            ?: TestChecklist()
+    }
+
+    val phase: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[phaseKey] ?: Phase.INTERVIEW.name
+    }
+
+    suspend fun saveInterview(answers: InterviewAnswers) {
+        context.dataStore.edit { it[interviewKey] = json.encodeToString(answers) }
+    }
+
+    suspend fun saveBackup(checklist: BackupChecklist) {
+        context.dataStore.edit { it[backupKey] = json.encodeToString(checklist) }
+    }
+
+    suspend fun saveTestChecklist(checklist: TestChecklist) {
+        context.dataStore.edit { it[testKey] = json.encodeToString(checklist) }
+    }
+
+    suspend fun savePhase(phase: Phase) {
+        context.dataStore.edit { it[phaseKey] = phase.name }
+    }
+
+    suspend fun currentBatch(): Int =
+        context.dataStore.data.first()[batchKey]?.toIntOrNull() ?: 0
+
+    suspend fun addLogEntries(entries: List<RemovalLogEntry>) {
+        val current = removalLog.first().toMutableList()
+        current.addAll(entries)
+        val batch = currentBatch() + 1
+        context.dataStore.edit {
+            it[logKey] = json.encodeToString(current)
+            it[batchKey] = batch.toString()
+        }
+    }
+
+    suspend fun markRestored(packageName: String, restored: Boolean) {
+        val updated = removalLog.first().map {
+            if (it.packageName == packageName) it.copy(restored = restored) else it
+        }
+        context.dataStore.edit { it[logKey] = json.encodeToString(updated) }
+    }
+
+    /** True when the named package was recorded as removed and not restored. */
+    suspend fun isLoggedRemoved(packageName: String): Boolean =
+        removalLog.first().any { it.packageName == packageName && !it.restored }
+}

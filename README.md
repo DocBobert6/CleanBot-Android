@@ -1,215 +1,262 @@
-<div align="center">
+# CleanBot — Muse version (Android only)
 
-# 🧹📱 Clean Your Phone
+Repo: **DocBobert6/CleanBot-Android**. App name: **CleanBot**.
+This is a fork of Mingo07-dev/Clean_your_phone, renamed to
+CleanBot-Android. The app in this repo is a new Android app, not the
+original skill — see below.
 
-### Your AI phone technician. Debloat any Android phone safely, with Claude Code.
+An Android phone-cleanup app: interview, backup gate, deep scan through
+Shizuku, an explained Remove / Keep / Ask table, explicit approval,
+reversible removal in small batches, re-scan and testing, and a removal
+log with restore. Kotlin + Jetpack Compose (Material 3), single Activity.
 
-**Interview → backup → deep scan → explained table → you approve → clean → re-scan → test.**
-No root. No custom ROM. Every change reversible.
+This is the Muse (Meta) version, adapted from that original project
+(MIT). See `LICENSE` for attribution. Android only. There is no
+other-platform mode in this app.
 
-[![Claude Code Skill](https://img.shields.io/badge/Claude%20Code-Skill-D97757?logo=anthropic&logoColor=white)](https://docs.claude.com/en/docs/claude-code/skills)
-[![Android](https://img.shields.io/badge/Android-ADB%2C%20no%20root-3DDC84?logo=android&logoColor=white)](#-supported-phones)
-[![iPhone](https://img.shields.io/badge/iPhone-guided%20privacy%20review-000000?logo=apple&logoColor=white)](#-supported-phones)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Stars](https://img.shields.io/github/stars/Mingo07-dev/Clean_your_phone?style=social)](https://github.com/Mingo07-dev/Clean_your_phone/stargazers)
+- App name: **CleanBot**
+- App ID: `app.muse.cleanbot`
+- Version: **0.1.0** (versionCode 1)
+- Target phone: Pixel 10a, Android 17 QPR3
+- minSdk 31, targetSdk 37, compileSdk 37
+- Distribution: **GitHub releases only**, numbered releases
+- Status: **v0.1.0 is in development — no release yet.** A release is
+  published only after CI is green and the APK is verified from a
+  download of the release artifact. Do not treat this README as
+  evidence the app is built or released.
 
-**English** · [Italiano](README.it.md)
+## Requirements
 
-</div>
+- Android 11 or later for the on-device flow (wireless debugging).
+  The app targets Android 17 on the Pixel 10a.
+- **Shizuku, the thedjchi fork, version 13.7.0.** This is the build for
+  Android 17. The original Shizuku 13.6.0 is not an option for this
+  phone — it predates Android 17 and does not support it.
+  Install it from the thedjchi Shizuku releases page on GitHub.
+- Optional companion apps, each a separate install:
+  - **Canta 4.1.0** — on-device remover with an Uninstalled tab to restore.
+  - **Hail** — freeze / disable apps instead of uninstalling them.
+  - **App Manager** — deeper package inspection (installer, version, date).
 
----
+### Shizuku and Canta cannot be bundled inside this APK
 
-## Why
+This matters, so it is stated plainly: Shizuku and Canta are separate
+apps with separate signatures, and Shizuku must run as its own server
+process. This app only carries the Shizuku client library
+(`dev.rikka.shizuku:api`, version 13.1.5, pinned in
+`gradle/libs.versions.toml`). That pin is not claimed as verified or
+as the latest published artifact: it rests on web-search corroboration
+only, and CI resolving the dependency from Maven Central is the proof.
+If CI cannot resolve it, that is the first thing to fix. Do not confuse
+the server version (13.7.0) with the client library version (13.1.5),
+and do not assume the server embeds that exact client version — that
+has not been verified either. None of Shizuku, Canta, Hail, or App
+Manager is bundled in this APK: each is a separate app with its own
+signature and its own install.
 
-Phones ship with **dozens of apps you never asked for**: vendor app stores that push installs, lock-screen "magazines" full of ads, hidden Facebook services, telemetry, carrier junk. Debloat tools exist, but they hand you a list of 300 cryptic package names and a "remove" button. One wrong tick and your phone stops receiving SMS.
+## The workflow
 
-**Clean Your Phone works differently.** It is a [Claude Code](https://claude.com/claude-code) skill that acts like a patient technician sitting next to you:
+The app has 8 numbered phases, plus a security audit between the scan
+and the review, and a log and a close-down step at the end — 11 screens
+in `MainActivity`, in this order. The numbering below matches the
+titles in `data/Models.kt`, not 0–8.
 
-- 🗣️ **It asks first.** Who uses the phone? Which apps matter? Banking, WhatsApp, FM radio, hearing aids?
-- 🔍 **It looks at everything.** 100% of packages, including invisible system services, plus the places malware hides.
-- 📋 **It explains everything.** Every app in plain words: what it is, what it does, why keep it or remove it, and what risk you take.
-- ✅ **You decide.** Nothing is removed without your explicit yes.
-- ↩️ **It can always undo.** Every change is logged with a one-command restore.
+1. **Interview** — one question at a time, then a summary.
+   Phone make, model, and version are filled in automatically from the
+   device (`Build.MANUFACTURER`, `Build.MODEL`, Android release / API
+   level) and the user only corrects the line. Who uses the phone and
+   for what, apps used every day, functions that must not disappear
+   (camera, gallery, alarm, calculator, torch, FM radio, recorder,
+   notes, calendar, contactless payments / NFC, smartwatch or earbuds,
+   Android Auto, accessibility), preferred browser / SMS app / dialer,
+   accounts and services used, fresh vs in-use phone, and specific
+   problems (ads, notifications, slowness, battery, unknown apps,
+   suspected scam or stalkerware). The interview cannot be confirmed
+   until the phone and the daily apps are named.
+2. **Backup gate (blocking)** — Google backup current, photos and videos
+   backed up, WhatsApp chat backup, manufacturer backup if present, and
+   2FA / authenticator codes plus banking / ID credentials at hand.
+   No progress to scan or removal until every item is confirmed.
+3. **Shizuku ready** — detects whether Shizuku is installed and running,
+   guides pairing through wireless debugging (Developer options >
+   wireless debugging > pairing code > start), and offers install links
+   for Canta, Hail, and App Manager.
+4. **Deep scan** — binds to the Shizuku service, requests permission,
+   and lists ALL packages through Shizuku shell package commands:
+   system, user, disabled, and previously uninstalled. The installer
+   comes from Shizuku; version, install date, and label come from the
+   local PackageManager and are present only for installed packages —
+   uninstalled packages show no version and no install date. Shows
+   counts and progress.
+- **Security audit** (between scan and review, unnumbered) — guided
+  checklist, because Canta does not do this: device admins, device /
+  profile owner, accessibility services, notification listeners,
+  overlay permission, install-unknown-apps permission, usage access,
+  sideloaded apps by installer, VPN / always-on VPN / private DNS,
+  user CA certificates, default apps and roles, Play Protect on/off,
+  security patch level. Plus stalkerware signs: apps with no launcher
+  icon holding accessibility or admin rights, fake system names
+  ("System Service", "Update Service", "Wi-Fi", "Sync Services",
+  "Battery Optimizer") that are not system packages, and cleaners /
+  boosters / free-VPN / flashlight apps with many permissions.
+  Findings go to the top of the review table.
+5. **Review (explained table)** — Remove / Keep / Ask per package,
+   grouped by category (User apps, Google, Manufacturer, Carrier,
+   Preinstalled third party, System and services), dangerous or
+   suspicious items at the top, with what each app is, why to keep or
+   remove it, and the risk if removed. Unknown packages are Ask, never
+   guessed. Ratings come from the bundled Universal Debloat List badge
+   data and the bundled bloat catalog. Nothing is decided from a preset
+   alone.
+6. **Approve** — shows the final removal list only. The app proceeds
+   only on an explicit yes covering exactly that list.
+7. **Apply** — small batches (five at a time) through Shizuku:
+   uninstall for the current user only, reversible, no root, no
+   bootloader unlock, no flashing. Ads and useless apps first, then
+   telemetry, then the rest. After each batch the app checks the
+   launcher is still alive and stops at the first failure batch.
+   Successes and failures are reported with reasons. For dangerous
+   items, the user is guided to revoke device admin / accessibility /
+   notification access / VPN first in Settings, then remove.
+8. **Re-scan and test** — after a reboot (Shizuku must be re-started
+   after every reboot), re-scan and show only the differences: apps
+   that came back after sign-in or updates, new items, and confirmation
+   that everything named in the interview is still present. Final test
+   checklist: outgoing and incoming call, SMS sent and received,
+   mobile data and Wi-Fi, camera, gallery, alarm, torch, every
+   interview-named app opened and signed in, notifications arrive,
+   fingerprint / face unlock, contactless payments if used, Bluetooth,
+   Play Store downloads and updates.
+- **Removal log** (after re-scan) — persistent in-app removal log
+  (date, batch, package, friendly name, reason, risk, restored or
+  not) and an Uninstalled list with restore-one and restore-all.
+  A factory reset is the last resort and is stated as such.
+- **Close down** — the app prompts the user to turn wireless
+  debugging off and stop Shizuku.
 
-Perfect for **your mum's phone**, a **work phone**, a **kid's first phone**, or the second-hand phone that is mysteriously slow.
+## Ground rules
 
-## ✨ Features
+- No removal without explicit approval.
+- Reversible methods only.
+- When in doubt, keep or ask.
+- Never guess.
+- Never change the user's security settings for convenience.
+- Never enter passwords, PINs, or bank data for the user.
 
-| | |
-|---|---|
-| 🧑‍⚕️ **Guided interview** | Adapts to work, personal, elderly or child use, so nothing important disappears |
-| 💾 **Backup gate** | Refuses to continue until you confirm a backup |
-| 🔌 **Hand-holding setup** | Developer options and USB debugging, with exact paths for Samsung, Xiaomi, Oppo/Realme/OnePlus, Motorola, Pixel, Huawei |
-| 🔬 **Deep scan** | Every package (system, user, disabled, already removed), installer, version and install date |
-| 🛡️ **Security audit** | Device admins, accessibility services, notification listeners, overlays, sideloaded apps, VPN, private DNS, default apps, patch level |
-| 📊 **Explained table** | Remove / Keep / Ask for every item, with what it is, why, and the risk |
-| 🚫 **Built-in guardrails** | A never-remove list, and a script that refuses to touch critical components |
-| ↩️ **100% reversible** | `pm uninstall --user 0` only, a log of every change, `restore.sh` to undo one or all |
-| 🔁 **Re-scan** | Catches apps that come back after signing in to Google or after updates |
-| ✅ **Final test checklist** | Calls, SMS, data, camera, banking apps, notifications, payments, Bluetooth |
-| 🍎 **iPhone mode** | Guided removal of Apple apps plus a privacy and security review (no jailbreak) |
-| 🔒 **Private by design** | Scans stay on your computer; nothing is uploaded |
+## Privacy
 
-## 🚀 Quick start
+- No INTERNET permission. All reference data is bundled in `assets/`.
+  Install links open in the browser through an intent.
+- Package lists stay on the device. The removal log and interview
+  answers are stored on-device only (DataStore).
+- Sharing a package list with Muse means that list is in the
+  conversation. Scans are not sent to any other service.
 
-**Requirements:** [Claude Code](https://claude.com/claude-code) (CLI or desktop app), a USB data cable, and `adb` (the skill helps you install it).
+## Bundled data (`app/src/main/assets/`)
 
-### Option A: plugin (recommended)
+- `never_remove.json` — packages that must never be removed, in the
+  app's own words, with package names kept exact. Includes a
+  Pixel-specific note: keep the Pixel launcher, dialer, and messaging
+  app when they are the default; keep Tensor / Qualcomm telephony and
+  IMS services, Play Services, WebView, and the providers.
+- `bloat_catalog.json` — known bloat with what it is, its type
+  (ads / telemetry / duplicate / optional), risk, and notes.
+- `udl_badges.json` — Universal Debloat List badges
+  (Recommended / Advanced / Expert / Unsafe) per package.
+- `preset_conservative.json`, `preset_moderate.json` — presets in this
+  app's own format: `{"name": ..., "description": ..., "packages": [...]}`.
+  Conservative = only the safest cross-brand items (hidden Meta
+  services, vendor ad / telemetry services, lock-screen ad magazines,
+  silent-installer / carrier junk, partner-app stubs). Moderate =
+  conservative plus optional Google and vendor apps that are safe to
+  remove only if unused. Each item is still decided per-item in the
+  review table, and both presets are filtered through the never-remove
+  list and the Universal Debloat List — never through any per-user
+  history. There is no preset built from any earlier kept or removed
+  list: everything comes from a fresh full scan and a fresh interview.
+  Canta import of a preset should be verified against a Canta export
+  before relying on it.
+- `security_audit.json` — the audit checklist text, fake system names,
+  and stalkerware signs.
 
-In Claude Code:
+## How Shizuku is used
 
+- `data/ShizukuManager.kt` — detects the Shizuku app
+  (`moe.shizuku.privileged.api`), checks `Shizuku.pingBinder()`,
+  requests permission once through the Shizuku-managed dialog, and
+  runs shell package commands with `Shizuku.newProcess`.
+- Listing: `pm list packages -u -i --user 0` (all packages, including
+  uninstalled, with installer) plus `pm list packages -d --user 0`
+  (disabled). Version, install date, and label come from the local
+  PackageManager for installed packages.
+- Uninstall: `pm uninstall --user 0 <package>` — current user only.
+- Restore: `cmd package install-existing --user 0 <package>`.
+- After each batch, the launcher is checked by resolving the HOME intent.
+
+## Build
+
+Build in Android Studio or through the GitHub workflow below.
+
+```text
+gradle assembleDebug
+gradle testDebugUnitTest
 ```
-/plugin marketplace add Mingo07-dev/Clean_your_phone
-/plugin install clean-your-phone@clean-your-phone
+
+CI uses the `gradle` command through `gradle/actions/setup-gradle`,
+not `./gradlew`, because no wrapper jar is staged in this project.
+
+## FAQ
+
+- **Does this void the warranty?** No root, no bootloader unlock, no
+  flashing. Removal is per-user and reversible.
+- **Is removal reversible?** Yes. Uninstalling for the current user
+  leaves the app on the system partition. Restore one app, or restore
+  them all, from the removal log.
+- **An app came back after an update or sign-in.** That happens: some
+  apps return after a Google sign-in or a system update. Re-scan, and
+  decide the returned app again in the review table.
+- **What if the phone will not boot?** Restore the last batch first.
+  A factory reset is the last resort: it restores everything, and it
+  wipes the phone.
+- **Why does Shizuku stop working after a reboot?** Shizuku must be
+  re-started after every reboot, through wireless debugging pairing.
+- **Why is there no other-platform mode?** This version is Android only.
+
+## Project layout
+
+```text
+settings.gradle.kts          rootProject.name "CleanBot"
+build.gradle.kts             root build file
+gradle.properties            JVM args, AndroidX, Kotlin code style
+gradle/libs.versions.toml    versions, incl. Shizuku client 13.1.5 (pinned)
+app/build.gradle.kts         applicationId, SDK levels, version 0.1.0 / code 1
+app/proguard-rules.pro       release ProGuard rules (minify off)
+app/src/main/AndroidManifest.xml   single Activity, Shizuku provider, queries
+app/src/main/java/app/muse/cleanbot/
+  MainActivity.kt            single Activity, 11-screen phase state machine
+  CleanBotApp.kt           Application class
+  AppViewModel.kt            phase state, scan, apply, log
+  data/Models.kt             phases, packages, log, presets
+  data/ShizukuManager.kt     Shizuku detection, permission, shell commands
+  data/PackageRepository.kt  scan + explained-table logic
+  data/BundledDataLoader.kt  bundled JSON assets
+  data/AppStore.kt           DataStore: interview, backup, log, tests
+  ui/                        11 screen files + Common.kt (Interview,
+                             Backup, Shizuku, Scan, SecurityAudit, Review,
+                             Approve, Apply, Rescan, Log, CloseDown)
+app/src/main/assets/         never_remove, bloat_catalog, udl_badges,
+                             preset_conservative, preset_moderate,
+                             security_audit (6 JSON files, see above)
+app/src/main/res/            launcher icons, strings, theme
+app/src/test/.../MainActivityTest.kt   Robolectric startup test
+tools/dex_guard.py           fail if any app method exceeds 255 registers
+tools/check_manifest_dex.py  manifest components must resolve in the dex
+tools/dexutil.py             shared dex-reading helpers for the two tools
+.github/workflows/android.yml   CI: assembleDebug, unit tests, dex tools
+LICENSE                      MIT, with attribution to the original project
+README.md                    this file
+.gitignore
 ```
 
-### Option B: manual
-
-```bash
-git clone https://github.com/Mingo07-dev/Clean_your_phone.git
-mkdir -p ~/.claude/skills
-cp -r Clean_your_phone/skills/clean-your-phone ~/.claude/skills/
-```
-
-### Then just ask
-
-> *"Help me clean up my mum's Samsung, it's full of ads"*
->
-> *"Debloat this Xiaomi, I'll use it only for work"*
->
-> *"Check if this phone has anything dangerous on it"*
-
-## 🧭 How it works
-
-```mermaid
-flowchart LR
-    A[🗣️ Interview] --> B[💾 Backup]
-    B --> C[🔌 Connect<br/>USB debugging]
-    C --> D[🔬 Deep scan<br/>+ security checks]
-    D --> E[📊 Explained table<br/>Remove / Keep / Ask]
-    E --> F{✅ You approve}
-    F -- changes --> E
-    F -- yes --> G[🧹 Clean<br/>logged + reversible]
-    G --> H[🔁 Reboot<br/>+ re-scan]
-    H --> I[📱 Test checklist]
-    I -- something broken --> J[↩️ restore.sh]
-```
-
-## 👀 What you see
-
-An excerpt of a proposal table (Realme phone, used for work):
-
-| Friendly name | Package | What it is and what it does | Why keep / why remove | Risk | Proposal |
-|---|---|---|---|---|---|
-| ⚠️ Facebook Services | `com.facebook.services` | Hidden Meta service, runs in the background even without Facebook installed | Collects data, no benefit for the user | Low | **Remove** |
-| Lock-screen magazine | `com.heytap.pictorial` | Changes the lock-screen wallpaper with "stories" | Main source of lock-screen ads | Low | **Remove** |
-| HeyTap push | `com.heytap.mcs` | Vendor push channel | Sends promotional notifications | Low | **Remove** |
-| Google Drive | `com.google.android.apps.docs` | Cloud files | The user needs it for work | n/a | **Keep** |
-| FM Radio | `com.android.fmradio` | Radio without internet | Depends on whether it's used | Low | **Ask** |
-| Essential system components | `com.android.phone`, `…providers.telephony`, `…gms`, … | Calls, SMS, Play Services, updates | Required by the phone | High | **Keep** |
-
-## 📦 What's inside
-
-```
-skills/clean-your-phone/
-├── SKILL.md                    # the 8-phase guided workflow
-├── scripts/
-│   ├── analyze.sh              # read-only deep scan → phone-scan-<model>-<date>/
-│   ├── remove.sh               # approved list → uninstall/disable for user 0, logged, guarded
-│   └── restore.sh              # undo everything, or a single package
-└── references/
-    ├── never-remove.md         # components that must stay, per brand and chipset
-    ├── bloat-catalog.md        # known ads/telemetry/bloat per vendor and carrier
-    ├── security-checks.md      # how to spot adware, banking trojans, stalkerware
-    ├── connect.md              # ADB setup and USB debugging, per brand
-    └── iphone.md               # iPhone app cleanup + privacy/security review
-```
-
-The scripts also work on their own:
-
-```bash
-./scripts/analyze.sh                 # scan the connected phone
-./scripts/remove.sh approved.txt     # remove an approved list (one package per line)
-./scripts/restore.sh cleanup-log-*.tsv            # undo everything
-./scripts/restore.sh cleanup-log-*.tsv com.foo    # undo one package
-```
-
-## 📱 Supported phones
-
-| Platform | Support |
-|---|---|
-| Android 7+ (any brand) | ✅ Full: scan, explained table, removal, restore |
-| Samsung · Xiaomi/Redmi/POCO · Oppo/Realme/OnePlus · Motorola · Pixel · Huawei/Honor | ✅ Brand-specific setup paths and bloat catalog |
-| iPhone | 🟡 Guided: removable Apple apps, privacy and security settings (no system changes possible on iOS) |
-| Computer | macOS · Linux · Windows (Git Bash or WSL) |
-
-## 🆚 How it compares
-
-| | Clean Your Phone | Universal Android Debloater | Manual `adb` |
-|---|---|---|---|
-| Explains each app in plain language | ✅ adapted to *your* use | 🟡 short descriptions | ❌ |
-| Asks what you need before suggesting | ✅ | ❌ | ❌ |
-| Security audit (admins, accessibility, overlays…) | ✅ | ❌ | ❌ |
-| Backup reminder and test checklist | ✅ | ❌ | ❌ |
-| Re-scan for apps that come back | ✅ | 🟡 | ❌ |
-| Reversible | ✅ | ✅ | depends on you |
-| Needs an AI assistant | yes (Claude Code) | no | no |
-
-UAD-ng is a great tool, and its community lists are excellent. Clean Your Phone is for people who want a guided, explained, conversational process.
-
-## 🛡️ Safety principles
-
-1. **Nothing is removed without your explicit approval** of the final list.
-2. **Reversible only:** `pm uninstall --user 0` / `pm disable-user`. Never root, bootloader unlock or flashing.
-3. **When in doubt, keep.** Unknown packages are marked *Ask*, never guessed.
-4. **Guardrails in code:** `remove.sh` refuses critical system packages even if they end up in the list.
-5. **Privacy:** scans and logs stay on your computer. `.gitignore` excludes them in case you fork.
-
-> [!WARNING]
-> Debloating is done at your own risk. Removed apps stay on the system partition and can always be restored with `restore.sh` or a factory reset, but some vendor updates may behave unexpectedly. Always make a backup first. The skill insists on it.
-
-## ❓ FAQ
-
-<details>
-<summary><b>Will I lose the warranty?</b></summary>
-
-No. Nothing is rooted or unlocked. Apps are only uninstalled for the current user and are still on the system partition.
-</details>
-
-<details>
-<summary><b>What if I remove something I need?</b></summary>
-
-Run `restore.sh` with the log file (all, or only that package), or say *"bring back X"* to Claude. A factory reset also restores everything.
-</details>
-
-<details>
-<summary><b>Some apps came back after an update. Why?</b></summary>
-
-Google and some vendors reinstall "required" apps when you sign in or after updates. Run the skill again: phase 7 compares scans and finds what came back.
-</details>
-
-<details>
-<summary><b>Does it work with Claude.ai in the browser?</b></summary>
-
-No. It needs to run `adb` on a computer the phone is plugged into, so it requires Claude Code (CLI or the desktop app). Other agents that support `SKILL.md` skills and shell access may work too.
-</details>
-
-<details>
-<summary><b>Is my data sent anywhere?</b></summary>
-
-Package lists and scans are written to a local folder. The skill tells Claude not to send them to external services. Note that Claude itself reads them in the conversation, as with any file you work on.
-</details>
-
-## 🤝 Contributing
-
-Found bloat that is not in the catalog? A brand whose menus are different? **PRs and issues are very welcome.** See [CONTRIBUTING.md](CONTRIBUTING.md). The most valuable contributions are entries for [`bloat-catalog.md`](skills/clean-your-phone/references/bloat-catalog.md) and [`never-remove.md`](skills/clean-your-phone/references/never-remove.md), each with the phone model you tested on.
-
-If this saved you (or your mum) from lock-screen ads, **leave a ⭐**. It helps others find it.
-
-## ⭐ Star history
-
-[![Star History Chart](https://api.star-history.com/svg?repos=Mingo07-dev/Clean_your_phone&type=Date)](https://star-history.com/#Mingo07-dev/Clean_your_phone&Date)
-
-## 📄 License
-
-[MIT](LICENSE). Not affiliated with Google, Samsung, Xiaomi, Oppo, Realme, OnePlus, Motorola, Huawei, Apple or Anthropic. All trademarks belong to their owners.
+46 files in total. Every file listed above exists in this tree; nothing
+listed here is aspirational.
