@@ -17,6 +17,7 @@ class PackageRepository(
     private val context: Context,
     private val shizuku: ShizukuManager,
     private val bundled: BundledDataLoader,
+    private val usage: UsageStatsCollector = UsageStatsCollector(context),
 ) {
 
     private val packageManager: PackageManager = context.packageManager
@@ -53,6 +54,17 @@ class PackageRepository(
 
             val installed = installedInfoMap()
             onProgress(0.5f)
+
+            // Build 1 (v0.2.0): per-app size / foreground time / data
+            // use, when usage access is granted. Empty map otherwise —
+            // every row then shows "not available" instead of a number.
+            val usageByPackage = runCatching {
+                usage.collectAll(
+                    raw.mapNotNull { (name, _) ->
+                        installed[name]?.applicationInfo?.uid?.let { name to it }
+                    }
+                )
+            }.getOrDefault(emptyMap())
 
             val out = mutableListOf<ScannedPackage>()
             val total = raw.size.coerceAtLeast(1)
@@ -122,6 +134,9 @@ class PackageRepository(
                         udlBadge = badge,
                         isDangerous = dangerous,
                         isNeverRemove = never != null,
+                        sizeBytes = usageByPackage[name]?.sizeBytes ?: -1L,
+                        foregroundMinutes = usageByPackage[name]?.foregroundMinutes ?: -1L,
+                        dataBytes = usageByPackage[name]?.dataBytes ?: -1L,
                     )
                 )
                 if (index % 50 == 0) onProgress(0.5f + 0.5f * index / total)

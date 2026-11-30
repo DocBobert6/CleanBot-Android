@@ -13,6 +13,12 @@
     <!-- Full package list for the deep scan (Phase 3). GitHub-only distribution. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
 
+    <!-- Usage access (Build 1, v0.2.0): per-app size / foreground
+         time / data use for the last 7 days. Granted by the user in
+         Settings, never requested at runtime; without it every usage
+         value stays "not available". This is NOT an internet permission. -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
+
     <!-- Shizuku client permission, granted through the Shizuku app itself. -->
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
 
