@@ -2,9 +2,9 @@ name: Android CI
 
 on:
   push:
-    branches: ["meta-shizuku-canta", "v0.2.0-build1", "v0.2.0-build2", "v0.2.0-build3", "v0.2.1"]
+    branches: ["meta-shizuku-canta", "v0.2.0-build1", "v0.2.0-build2", "v0.2.0-build3", "v0.2.1", "docs/archive-readme"]
   pull_request:
-    branches: ["meta-shizuku-canta", "v0.2.0-build1", "v0.2.0-build2", "v0.2.0-build3", "v0.2.1"]
+    branches: ["meta-shizuku-canta", "v0.2.0-build1", "v0.2.0-build2", "v0.2.0-build3", "v0.2.1", "docs/archive-readme"]
 
 jobs:
   build:
