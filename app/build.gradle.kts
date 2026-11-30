@@ -13,8 +13,8 @@ android {
         applicationId = "app.muse.cleanbot"
         minSdk = 31
         targetSdk = 37
-        versionCode = 3
-        versionName = "0.2.0-build2"
+        versionCode = 4
+        versionName = "0.2.0-build3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

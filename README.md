@@ -16,16 +16,17 @@ other-platform mode in this app.
 
 - App name: **CleanBot**
 - App ID: `app.muse.cleanbot`
-- Version: **0.2.0-build2** (versionCode 3) — Build 2 of v0.2.0:
-  export / import of the removal log and presets, Canta-format preset
-  export, deep-links into App Manager and Hail, and support for either
-  Shizuku or Shevery as the privilege bridge. Build 1 shipped
-  2026-11-30 (release v0.2.0-build1); v0.1.0 shipped 2026-11-30
-  (release v0.1.0).
+- Version: **0.2.0-build3** (versionCode 4) — Build 3 of v0.2.0, the
+  final build: scheduled re-scan reminders (with detection of apps
+  that came back on their own), a notice when the bridge stops after
+  a reboot, backup re-confirmation before each batch, and an undo
+  prompt after each batch. Build 2 shipped 2026-11-30 (release
+  v0.2.0-build2); Build 1 shipped 2026-11-30 (release v0.2.0-build1);
+  v0.1.0 shipped 2026-11-30 (release v0.1.0).
 - Target phone: Pixel 10a, Android 17 QPR3
 - minSdk 31, targetSdk 37, compileSdk 37
 - Distribution: **GitHub releases only**, numbered releases
-- Status: **v0.2.0-build2 is in development — no release yet.** A release is
+- Status: **v0.2.0-build3 is in development — no release yet.** A release is
   published only after CI is green and the APK is verified from a
   download of the release artifact. Do not treat this README as
   evidence the app is built or released.
@@ -278,7 +279,7 @@ settings.gradle.kts          rootProject.name "CleanBot"
 build.gradle.kts             root build file
 gradle.properties            JVM args, AndroidX, Kotlin code style
 gradle/libs.versions.toml    versions, incl. Shizuku client 13.1.0 (pinned)
-app/build.gradle.kts         applicationId, SDK levels, version 0.2.0-build2 / code 3
+app/build.gradle.kts         applicationId, SDK levels, version 0.2.0-build3 / code 4
 app/proguard-rules.pro       release ProGuard rules (minify off)
 app/src/main/AndroidManifest.xml   single Activity, Shizuku provider, queries, usage-access permission
 app/src/main/java/app/muse/cleanbot/
