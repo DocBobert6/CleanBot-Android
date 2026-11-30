@@ -34,6 +34,17 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // Unit tests run under Robolectric and need the real manifest,
+    // resources, and assets (the startup test launches the activity
+    // and the never-remove guard reads a bundled JSON asset). AGP's
+    // default for this flag is false, and without it Robolectric runs
+    // against a synthetic default manifest (package
+    // org.robolectric.default): assets throw FileNotFoundException and
+    // ActivityScenario cannot resolve the activity.
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+
     kotlinOptions {
         jvmTarget = "17"
     }
