@@ -31,6 +31,17 @@ class AppStore(private val context: Context) {
     private val batchKey = stringPreferencesKey("batch_count")
     private val phaseKey = stringPreferencesKey("phase")
 
+    /** Build 2 (v0.2.0): the bridge the user picked — "SHIZUKU" or "SHEVERY". */
+    private val bridgeKey = stringPreferencesKey("bridge")
+
+    val bridge: Flow<String?> = context.dataStore.data.map { prefs ->
+        prefs[bridgeKey]
+    }
+
+    suspend fun saveBridge(bridge: Bridge) {
+        context.dataStore.edit { it[bridgeKey] = bridge.name }
+    }
+
     val interview: Flow<InterviewAnswers> = context.dataStore.data.map { prefs ->
         prefs[interviewKey]?.let { runCatching { json.decodeFromString<InterviewAnswers>(it) }.getOrNull() }
             ?: InterviewAnswers()
@@ -89,6 +100,11 @@ class AppStore(private val context: Context) {
             if (it.packageName == packageName) it.copy(restored = restored) else it
         }
         context.dataStore.edit { it[logKey] = json.encodeToString(updated) }
+    }
+
+    /** Replace the whole log — used by log import. Does not touch the batch counter. */
+    suspend fun replaceLog(entries: List<RemovalLogEntry>) {
+        context.dataStore.edit { it[logKey] = json.encodeToString(entries) }
     }
 
     /** True when the named package was recorded as removed and not restored. */

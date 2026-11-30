@@ -16,13 +16,16 @@ other-platform mode in this app.
 
 - App name: **CleanBot**
 - App ID: `app.muse.cleanbot`
-- Version: **0.2.0-build1** (versionCode 2) — Build 1 of v0.2.0:
-  review-table search / filter / sort and per-app size, foreground
-  time, and data use. v0.1.0 shipped 2026-11-30 (release v0.1.0).
+- Version: **0.2.0-build2** (versionCode 3) — Build 2 of v0.2.0:
+  export / import of the removal log and presets, Canta-format preset
+  export, deep-links into App Manager and Hail, and support for either
+  Shizuku or Shevery as the privilege bridge. Build 1 shipped
+  2026-11-30 (release v0.2.0-build1); v0.1.0 shipped 2026-11-30
+  (release v0.1.0).
 - Target phone: Pixel 10a, Android 17 QPR3
 - minSdk 31, targetSdk 37, compileSdk 37
 - Distribution: **GitHub releases only**, numbered releases
-- Status: **v0.2.0-build1 is in development — no release yet.** A release is
+- Status: **v0.2.0-build2 is in development — no release yet.** A release is
   published only after CI is green and the APK is verified from a
   download of the release artifact. Do not treat this README as
   evidence the app is built or released.
@@ -31,20 +34,25 @@ other-platform mode in this app.
 
 - Android 11 or later for the on-device flow (wireless debugging).
   The app targets Android 17 on the Pixel 10a.
-- **Shizuku, the thedjchi fork, version 13.7.0.** This is the build for
-  Android 17. The original Shizuku 13.6.0 is not an option for this
-  phone — it predates Android 17 and does not support it.
-  Install it from the thedjchi Shizuku releases page on GitHub.
+- **A privilege bridge: Shizuku OR Shevery.** Pick one. Shizuku, the
+  thedjchi fork, version 13.7.0, is the build for Android 17. The
+  original Shizuku 13.6.0 is not an option for this phone — it
+  predates Android 17 and does not support it. Or use Shevery
+  (HmnDev-Tech/shevery), a fork of Shizuku with Android 16/17 support
+  that installs side-by-side with Shizuku. Both speak the same Shizuku
+  API, so CleanBot works with whichever one is running; the choice is
+  made on the Bridge screen and remembered. Install either from its
+  GitHub releases page.
 - Optional companion apps, each a separate install:
   - **Canta 4.1.0** — on-device remover with an Uninstalled tab to restore.
   - **Hail** — freeze / disable apps instead of uninstalling them.
   - **App Manager** — deeper package inspection (installer, version, date).
 
-### Shizuku and Canta cannot be bundled inside this APK
+### The bridge and Canta cannot be bundled inside this APK
 
-This matters, so it is stated plainly: Shizuku and Canta are separate
-apps with separate signatures, and Shizuku must run as its own server
-process. This app only carries the Shizuku client library
+This matters, so it is stated plainly: the bridge (Shizuku or Shevery)
+and Canta are separate apps with separate signatures, and the bridge
+must run as its own server process. This app only carries the Shizuku client library
 (`dev.rikka.shizuku:api`, version 13.1.0, pinned in
 `gradle/libs.versions.toml`). That pin is deliberate, not the latest
 published artifact: 13.1.0 is the newest version whose
@@ -54,7 +62,7 @@ published AARs; CI proved it). Do not upgrade past 13.1.0 without
 rewriting `runShell` in `ShizukuManager.kt`. Do not confuse
 the server version (13.7.0) with the client library version (13.1.0),
 and do not assume the server embeds that exact client version — that
-has not been verified either. None of Shizuku, Canta, Hail, or App
+has not been verified either. None of the bridge, Canta, Hail, or App
 Manager is bundled in this APK: each is a separate app with its own
 signature and its own install.
 
@@ -81,20 +89,20 @@ titles in `data/Models.kt`, not 0–8.
    backed up, WhatsApp chat backup, manufacturer backup if present, and
    2FA / authenticator codes plus banking / ID credentials at hand.
    No progress to scan or removal until every item is confirmed.
-3. **Shizuku ready** — detects whether Shizuku is installed and running,
-   guides pairing through wireless debugging (Developer options >
-   wireless debugging > pairing code > start), and offers install links
-   for Canta, Hail, and App Manager.
-4. **Deep scan** — binds to the Shizuku service, requests permission,
-   and lists ALL packages through Shizuku shell package commands:
+3. **Bridge ready** — pick Shizuku or Shevery, then the app detects
+   whether the chosen bridge is installed and running, guides pairing
+   through wireless debugging (Developer options > wireless debugging >
+   pairing code > start), and offers install links for Canta, Hail,
+   and App Manager. Shevery support is new in Build 2: CleanBot talks
+   to Shevery through the same Shizuku API, and no Compatibility Stub
+   should be needed — but the Shevery path has not yet been tested on
+   a real phone with CleanBot itself. If the bridge never shows as
+   running with Shevery, enable Compatibility Stubs in Shevery's
+   Settings and check again.
+4. **Deep scan** — binds to the bridge service, requests permission,
+   and lists ALL packages through bridge shell package commands:
    system, user, disabled, and previously uninstalled. The installer
-   comes from Shizuku; version, install date, and label come from the
-   local PackageManager and are present only for installed packages —
-   uninstalled packages show no version and no install date. Shows
-   counts and progress. When usage access is granted (Settings >
-   Special app access > Usage access), the scan also collects each
-   app's size, foreground time, and data use for the last 7 days;
-   without it those rows say "not available" and the scan still works.
+   comes from the bridge; version, install date, and label come from the
 - **Security audit** (between scan and review, unnumbered) — guided
   checklist, because Canta does not do this: device admins, device /
   profile owner, accessibility services, notification listeners,
@@ -120,9 +128,16 @@ titles in `data/Models.kt`, not 0–8.
    foreground time, and data use for the last 7 days when usage access
    is granted — foreground time is the battery-use proxy, because
    Android does not let apps read per-app background battery directly.
+   Each row also has deep-links: open the app in App Manager for
+   details, freeze it with Hail, or open it in Hail. Hail's direct
+   freeze only works for an app already added in Hail — for a new app,
+   open it in Hail and tap Freeze there. The approved list can be
+   exported as a preset (CleanBot's own format, or Canta's — see
+   below), and a preset can be imported back to pre-select the same
+   packages.
 6. **Approve** — shows the final removal list only. The app proceeds
    only on an explicit yes covering exactly that list.
-7. **Apply** — small batches (five at a time) through Shizuku:
+7. **Apply** — small batches (five at a time) through the bridge:
    uninstall for the current user only, reversible, no root, no
    bootloader unlock, no flashing. Ads and useless apps first, then
    telemetry, then the rest. After each batch the app checks the
@@ -130,7 +145,7 @@ titles in `data/Models.kt`, not 0–8.
    Successes and failures are reported with reasons. For dangerous
    items, the user is guided to revoke device admin / accessibility /
    notification access / VPN first in Settings, then remove.
-8. **Re-scan and test** — after a reboot (Shizuku must be re-started
+8. **Re-scan and test** — after a reboot (the bridge must be re-started
    after every reboot), re-scan and show only the differences: apps
    that came back after sign-in or updates, new items, and confirmation
    that everything named in the interview is still present. Final test
@@ -142,9 +157,10 @@ titles in `data/Models.kt`, not 0–8.
 - **Removal log** (after re-scan) — persistent in-app removal log
   (date, batch, package, friendly name, reason, risk, restored or
   not) and an Uninstalled list with restore-one and restore-all.
-  A factory reset is the last resort and is stated as such.
+  The log can be exported as JSON and imported back (duplicates are
+  skipped). A factory reset is the last resort and is stated as such.
 - **Close down** — the app prompts the user to turn wireless
-  debugging off and stop Shizuku.
+  debugging off and stop the bridge.
 
 ## Ground rules
 
@@ -189,17 +205,26 @@ titles in `data/Models.kt`, not 0–8.
   list and the Universal Debloat List — never through any per-user
   history. There is no preset built from any earlier kept or removed
   list: everything comes from a fresh full scan and a fresh interview.
-  Canta import of a preset should be verified against a Canta export
-  before relying on it.
+  The Canta-format export (`Export as Canta preset` on the review
+  screen) writes Canta's own JSON shape — `{"name", "description",
+  "createdDate", "version": "1.0", "apps": ["pkg", ...]}` — verified
+  against Canta's own source (`PresetJson.kt` in samolego/Canta).
+  Canta's importer also accepts the older shape where each app is a
+  `{"packageName": ...}` object, and CleanBot's importer accepts both.
+  On-device import of a CleanBot-exported preset in real Canta is
+  still to be tested on the phone.
 - `security_audit.json` — the audit checklist text, fake system names,
   and stalkerware signs.
 
-## How Shizuku is used
+## How the bridge is used
 
-- `data/ShizukuManager.kt` — detects the Shizuku app
-  (`moe.shizuku.privileged.api`), checks `Shizuku.pingBinder()`,
-  requests permission once through the Shizuku-managed dialog, and
+- `data/ShizukuManager.kt` — detects the chosen bridge app
+  (Shizuku `moe.shizuku.privileged.api` or Shevery
+  `com.hamondev.shevery`), checks `Shizuku.pingBinder()`,
+  requests permission once through the bridge-managed dialog, and
   runs shell package commands with `Shizuku.newProcess`.
+- `data/Bridge.kt` — the bridge choice (Shizuku or Shevery) and why
+  the client code does not care which one is running.
 - Listing: `pm list packages -u -i --user 0` (all packages, including
   uninstalled, with installer) plus `pm list packages -d --user 0`
   (disabled). Version, install date, and label come from the local
@@ -207,6 +232,14 @@ titles in `data/Models.kt`, not 0–8.
 - Uninstall: `pm uninstall --user 0 <package>` — current user only.
 - Restore: `cmd package install-existing --user 0 <package>`.
 - After each batch, the launcher is checked by resolving the HOME intent.
+- Deep-links (`data/DeepLinks.kt`, checked against the companion
+  apps' own sources): App Manager details via `ACTION_SHOW_APP_INFO`
+  with a `package:` URI (fallback: the `app-manager://details/`
+  scheme); Hail freeze via `com.aistra.hail.action.FREEZE` with the
+  package in the `"package"` extra, and Hail's per-app sheet via
+  `ACTION_SHOW_APP_INFO`. Hail's package is `com.aistra.hail` — an
+  earlier build used `me.hail`, which matches nothing installed, so
+  the Hail rows always reported "Not installed". Fixed in Build 2.
 
 ## Build
 
@@ -233,8 +266,9 @@ not `./gradlew`, because no wrapper jar is staged in this project.
 - **What if the phone will not boot?** Restore the last batch first.
   A factory reset is the last resort: it restores everything, and it
   wipes the phone.
-- **Why does Shizuku stop working after a reboot?** Shizuku must be
-  re-started after every reboot, through wireless debugging pairing.
+- **Why does the bridge stop working after a reboot?** The bridge
+  must be re-started after every reboot, through wireless debugging
+  pairing — whichever bridge you use, Shizuku or Shevery.
 - **Why is there no other-platform mode?** This version is Android only.
 
 ## Project layout
@@ -244,18 +278,22 @@ settings.gradle.kts          rootProject.name "CleanBot"
 build.gradle.kts             root build file
 gradle.properties            JVM args, AndroidX, Kotlin code style
 gradle/libs.versions.toml    versions, incl. Shizuku client 13.1.0 (pinned)
-app/build.gradle.kts         applicationId, SDK levels, version 0.2.0-build1 / code 2
+app/build.gradle.kts         applicationId, SDK levels, version 0.2.0-build2 / code 3
 app/proguard-rules.pro       release ProGuard rules (minify off)
 app/src/main/AndroidManifest.xml   single Activity, Shizuku provider, queries, usage-access permission
 app/src/main/java/app/muse/cleanbot/
   MainActivity.kt            single Activity, 11-screen phase state machine
   CleanBotApp.kt           Application class
-  AppViewModel.kt            phase state, scan, apply, log, usage-access state
+  AppViewModel.kt            phase state, scan, apply, log, usage-access state,
+                             bridge choice, export / import, deep-links (Build 2)
   data/Models.kt             phases, packages, log, presets
-  data/ShizukuManager.kt     Shizuku detection, permission, shell commands
+  data/ShizukuManager.kt     bridge detection, permission, shell commands, deep-links (Build 2)
+  data/Bridge.kt             Shizuku-or-Shevery bridge choice (Build 2)
+  data/ExportImport.kt       removal-log + preset export / import, Canta format (Build 2)
+  data/DeepLinks.kt          App Manager + Hail intent builders (Build 2)
   data/PackageRepository.kt  scan + explained-table logic + usage enrichment
   data/BundledDataLoader.kt  bundled JSON assets
-  data/AppStore.kt           DataStore: interview, backup, log, tests
+  data/AppStore.kt           DataStore: interview, backup, log, tests, bridge (Build 2)
   data/ReviewFilters.kt      review-table search / filter / sort, byte + minute formatting (Build 1)
   data/UsageStatsCollector.kt  per-app size / foreground time / data use, last 7 days (Build 1)
   ui/                        11 screen files + Common.kt (Interview,
@@ -267,6 +305,9 @@ app/src/main/assets/         never_remove, bloat_catalog, udl_badges,
 app/src/main/res/            launcher icons, strings, theme
 app/src/test/.../MainActivityTest.kt   Robolectric startup test
 app/src/test/.../ReviewFiltersTest.kt  Build 1 filter / sort / formatting / usage-access tests
+app/src/test/.../BridgeTest.kt         Build 2 bridge-choice tests
+app/src/test/.../ExportImportTest.kt   Build 2 export / import + Canta-format tests
+app/src/test/.../DeepLinksTest.kt      Build 2 deep-link intent tests
 tools/dex_guard.py           fail if any app method exceeds 255 registers
 tools/check_manifest_dex.py  manifest components must resolve in the dex
 tools/dexutil.py             shared dex-reading helpers for the two tools
@@ -276,5 +317,5 @@ README.md                    this file
 .gitignore
 ```
 
-60 files in total. Every file listed above exists in this tree; nothing
+66 files in total. Every file listed above exists in this tree; nothing
 listed here is aspirational.

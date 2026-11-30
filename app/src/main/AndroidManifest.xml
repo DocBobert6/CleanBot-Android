@@ -25,9 +25,11 @@
     <queries>
         <!-- Shizuku server app (thedjchi fork v13.7.0 for Android 17). -->
         <package android:name="moe.shizuku.privileged.api" />
+        <!-- Shevery server app (Shizuku fork, Android 16/17). Build 2. -->
+        <package android:name="com.hamondev.shevery" />
         <!-- Companion remover apps offered as separate installs. -->
         <package android:name="io.github.samolego.canta" />
-        <package android:name="me.hail" />
+        <package android:name="com.aistra.hail" />
         <package android:name="io.github.muntashirakon.AppManager" />
         <intent>
             <action android:name="android.intent.action.MAIN" />

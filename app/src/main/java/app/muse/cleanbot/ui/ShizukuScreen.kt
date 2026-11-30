@@ -8,88 +8,151 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.muse.cleanbot.AppViewModel
+import app.muse.cleanbot.data.Bridge
 import app.muse.cleanbot.data.Phase
 import app.muse.cleanbot.data.ShizukuManager
 
 /**
- * Phase 2 — Shizuku ready. Detects whether Shizuku is installed and
- * running, guides the user through wireless debugging pairing, and
- * offers Canta, Hail, and App Manager as separate installs.
+ * Phase 3 — Bridge ready. CleanBot works with EITHER Shizuku or Shevery
+ * as its privilege bridge: both speak the same Shizuku API, so the scan
+ * and removal code never knows the difference. Pick one, install it,
+ * start it, and grant this app permission once.
  *
- * Stated plainly here and in the README: Shizuku and Canta cannot be
- * bundled inside this APK. They are separate apps with separate
- * signatures, and Shizuku must run as its own server process.
+ * Stated plainly here and in the README: the bridge and Canta cannot be
+ * bundled inside this app. They are separate apps with separate
+ * signatures, and the bridge must run as its own server process.
  */
 @Composable
 fun ShizukuScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.shizukuState.collectAsState()
+    val bridge by viewModel.bridge.collectAsState()
     val manager = viewModel.shizuku
+    // Re-check which bridges are installed whenever the bridge state
+    // changes (including on resume, when the user may have installed one).
+    val installed = remember(state) { viewModel.installedBridges() }
 
     ScreenColumn(modifier) {
         PhaseHeading(
-            "Shizuku ready",
-            "Shizuku lets this app use system-level package functions with " +
-                "ADB-level privilege, without root. For Android 17 on the " +
-                "Pixel 10a, use the thedjchi fork, version 13.7.0. The " +
-                "original Shizuku 13.6.0 is not an option for this phone — " +
-                "it predates Android 17.",
+            "Bridge ready",
+            "The bridge lets this app use system-level package functions " +
+                "with ADB-level privilege, without root. Pick either " +
+                "Shizuku or Shevery — they do the same job, and this app " +
+                "works with whichever one is running.",
         )
         WarningCard(
-            "Shizuku and Canta cannot be bundled inside this app. They are " +
-                "separate apps with separate signatures, and Shizuku must run " +
+            "The bridge and Canta cannot be bundled inside this app. They are " +
+                "separate apps with separate signatures, and the bridge must run " +
                 "as its own server process. Install them from their own releases.",
         )
+
+        Text("Choose your bridge:")
+        for (candidate in Bridge.entries) {
+            val isInstalled = candidate in installed
+            val selected = candidate == bridge
+            androidx.compose.material3.Card(modifier = Modifier.fillMaxWidth()) {
+                androidx.compose.foundation.layout.Column(
+                    modifier = Modifier.padding(12.dp),
+                ) {
+                    Text(
+                        (if (selected) "✓ " else "") + candidate.displayName,
+                        style = androidx.compose.material3.MaterialTheme.typography.bodyLarge,
+                    )
+                    Text(candidate.note, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                    Text(
+                        if (isInstalled) "Installed" else "Not installed",
+                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                    )
+                    if (!selected) {
+                        OutlinedButton(
+                            onClick = { viewModel.selectBridge(candidate) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Use ${candidate.displayName}") }
+                    }
+                    if (!isInstalled) {
+                        OutlinedButton(
+                            onClick = { manager.openInstallPage(candidate.releasesUrl) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Install ${candidate.displayName}") }
+                    }
+                }
+            }
+        }
+
         when (state) {
             ShizukuManager.State.NOT_INSTALLED -> {
-                Text("Shizuku is not installed.")
+                Text("${bridge.displayName} is not installed.")
                 Text(
-                    "Install the thedjchi Shizuku 13.7.0 release from its " +
-                        "GitHub releases page, then come back here.",
+                    "Install it from its GitHub releases page, then come back here. " +
+                        "For Android 17 on the Pixel 10a, Shizuku means the thedjchi " +
+                        "fork, version 13.7.0 — the original Shizuku 13.6.0 predates " +
+                        "Android 17 and is not an option for this phone.",
                     style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
                 )
                 Button(
-                    onClick = { manager.openInstallPage(ShizukuManager.SHIZUKU_FORK_RELEASES_URL) },
+                    onClick = { manager.openInstallPage(bridge.releasesUrl) },
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("Install Shizuku 13.7.0 (thedjchi)") }
+                ) { Text("Install ${bridge.displayName}") }
             }
             ShizukuManager.State.INSTALLED_NOT_RUNNING -> {
-                Text("Shizuku is installed but not running.")
+                Text("${bridge.displayName} is installed but not running.")
                 Text(
                     "Start it with wireless debugging — no computer needed:\n" +
                         "1. Settings > System > Developer options.\n" +
                         "2. Turn on Wireless debugging.\n" +
-                        "3. In the Shizuku app, tap Start, then Pairing, and enter the pairing code.\n" +
-                        "4. Come back here. After every reboot, Shizuku must be started again.",
+                        "3. In the ${bridge.displayName} app, tap Start, then Pairing, and enter the pairing code.\n" +
+                        "4. Come back here. After every reboot, the bridge must be started again.",
                     style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
                 )
                 Button(
-                    onClick = { manager.openShizukuApp() },
+                    onClick = { manager.openBridgeApp() },
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("Open Shizuku") }
+                ) { Text("Open ${bridge.displayName}") }
+                if (bridge == Bridge.SHEVERY) {
+                    Text(
+                        "If ${bridge.displayName} still never shows as running after " +
+                            "starting it, enable Compatibility Stubs in Shevery's " +
+                            "Settings — some apps check for the original Shizuku " +
+                            "package name, and the stub answers that check.",
+                        style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                    )
+                }
             }
             ShizukuManager.State.RUNNING_NO_PERMISSION -> {
-                Text("Shizuku is running, but this app has no permission yet.")
+                Text("${bridge.displayName} is running, but this app has no permission yet.")
                 Button(
                     onClick = { manager.requestPermission() },
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("Ask Shizuku for permission") }
+                ) { Text("Ask ${bridge.displayName} for permission") }
                 Text(
-                    "A Shizuku dialog will ask you to allow this app. " +
+                    "A ${bridge.displayName} dialog will ask you to allow this app. " +
                         "Allow it, then continue.",
                     style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
                 )
             }
             ShizukuManager.State.READY -> {
-                Text("Shizuku is running and this app is allowed. Ready to scan.")
+                Text("${bridge.displayName} is running and this app is allowed. Ready to scan.")
             }
         }
         OutlinedButton(
             onClick = { viewModel.refreshShizukuState() },
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Check again") }
+
+        if (bridge == Bridge.SHEVERY) {
+            WarningCard(
+                "Shevery support is new in this build. CleanBot talks to " +
+                    "Shevery through the same Shizuku API, and no " +
+                    "Compatibility Stub should be needed — but the Shevery " +
+                    "path has not yet been tested on a real phone with " +
+                    "CleanBot itself. If anything behaves oddly with " +
+                    "Shevery, switch back to Shizuku on this screen and " +
+                    "say so in the report.",
+            )
+        }
 
         PhaseHeading(
             "Companion apps (separate installs)",

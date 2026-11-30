@@ -1,5 +1,7 @@
 package app.muse.cleanbot.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
@@ -30,11 +32,51 @@ fun LogScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
     val log by viewModel.log.collectAsState()
     var message by remember { mutableStateOf("") }
 
+    // Build 2 (v0.2.0): export and import the removal log as JSON.
+    // Saving uses the storage-access framework: the user picks where
+    // the file goes, no storage permission needed.
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.writeTextToUri(uri, viewModel.exportLogJson()) { ok ->
+                message = if (ok) "Removal log saved." else "Could not save the log."
+            }
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.readTextFromUri(uri) { text ->
+                if (text == null) {
+                    message = "Could not read that file."
+                } else {
+                    viewModel.importLogText(text) { message = it }
+                }
+            }
+        }
+    }
+
     ScreenColumn(modifier) {
         PhaseHeading(
             "Removal log and restore",
             "Every removal is recorded here with its date, batch, reason, " +
                 "and risk. Restore one app, or restore them all.",
+        )
+        OutlinedButton(
+            onClick = { exportLauncher.launch("cleanbot-removal-log.json") },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Export removal log") }
+        OutlinedButton(
+            onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Import removal log") }
+        Text(
+            "Export saves the log as JSON, so it can be kept outside " +
+                "the app or moved to another phone. Import adds entries " +
+                "that are not already in the log — duplicates are skipped.",
+            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
         )
         if (log.isEmpty()) {
             Text("Nothing has been removed yet.")
