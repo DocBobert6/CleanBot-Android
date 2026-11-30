@@ -210,3 +210,34 @@ data class Preset(
     val description: String,
     val packages: List<String> = emptyList(),
 )
+
+/**
+ * Build 3 (v0.2.0): a scheduled re-scan reminder. `nextDueMillis`
+ * is 0 when no reminder was ever scheduled. `lastScanMillis` is the
+ * last scan, so enabling the reminder starts the count from then.
+ */
+@Serializable
+data class RescanReminder(
+    val enabled: Boolean = false,
+    val intervalDays: Long = 7L,
+    val nextDueMillis: Long = 0L,
+    val lastScanMillis: Long = 0L,
+)
+
+/**
+ * Build 3 (v0.2.0): one entry of the most recently applied batch,
+ * kept so the batch can be undone. `removed` is true only when the
+ * uninstall itself succeeded — only those can be restored directly.
+ */
+@Serializable
+data class BatchPackage(
+    val packageName: String,
+    val friendlyName: String,
+    val removed: Boolean,
+)
+
+@Serializable
+data class LastBatch(
+    val batchNumber: Int,
+    val packages: List<BatchPackage> = emptyList(),
+)

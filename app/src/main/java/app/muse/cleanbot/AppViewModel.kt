@@ -7,14 +7,18 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.muse.cleanbot.data.AppStore
 import app.muse.cleanbot.data.BackupChecklist
+import app.muse.cleanbot.data.BatchPackage
 import app.muse.cleanbot.data.Bridge
 import app.muse.cleanbot.data.BundledDataLoader
 import app.muse.cleanbot.data.DeepLinkResult
 import app.muse.cleanbot.data.InterviewAnswers
+import app.muse.cleanbot.data.LastBatch
 import app.muse.cleanbot.data.PackageRepository
 import app.muse.cleanbot.data.Phase
 import app.muse.cleanbot.data.Preset
+import app.muse.cleanbot.data.ReminderScheduler
 import app.muse.cleanbot.data.RemovalLogEntry
+import app.muse.cleanbot.data.RescanReminder
 import app.muse.cleanbot.data.ScannedPackage
 import app.muse.cleanbot.data.ShizukuManager
 import app.muse.cleanbot.data.Suggestion
@@ -23,9 +27,13 @@ import app.muse.cleanbot.data.UsageStatsCollector
 import app.muse.cleanbot.data.buildCantaPresetJson
 import app.muse.cleanbot.data.buildCleanBotPresetJson
 import app.muse.cleanbot.data.buildRemovalLogJson
+import app.muse.cleanbot.data.findReturnedApps
+import app.muse.cleanbot.data.isReminderDue
 import app.muse.cleanbot.data.mergeRemovalLogs
+import app.muse.cleanbot.data.nextReminderDueMillis
 import app.muse.cleanbot.data.parsePresetJson
 import app.muse.cleanbot.data.parseRemovalLogJson
+import app.muse.cleanbot.data.undoablePackages
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -74,6 +82,107 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _applying = MutableStateFlow(false)
     val applying: StateFlow<Boolean> = _applying.asStateFlow()
+
+    /**
+     * Build 3 (v0.2.0): per-batch apply. The approved list is queued
+     * once, then one batch is applied at a time — each batch asks the
+     * user to confirm the backup is still current first.
+     */
+    private val _remainingToApply = MutableStateFlow<List<ScannedPackage>>(emptyList())
+    val remainingToApply: StateFlow<List<ScannedPackage>> = _remainingToApply.asStateFlow()
+
+    /** The most recently applied batch, kept for the undo prompt. */
+    private val _lastBatch = MutableStateFlow<LastBatch?>(null)
+    val lastBatch: StateFlow<LastBatch?> = _lastBatch.asStateFlow()
+
+    /** Set when a batch ends with the launcher not answering: no
+     *  further batches until the user has restored and checked. */
+    private val _applyHalted = MutableStateFlow(false)
+    val applyHalted: StateFlow<Boolean> = _applyHalted.asStateFlow()
+
+    /** Batches applied in this session, so the apply screen can reset
+     *  its per-batch backup confirmation after each one. */
+    private val _batchesApplied = MutableStateFlow(0)
+    val batchesApplied: StateFlow<Int> = _batchesApplied.asStateFlow()
+
+    /** Result of the last undo attempt, for the apply screen to show.
+     *  Null means no undo has been attempted since the last batch. */
+    private val _undoMessage = MutableStateFlow<String?>(null)
+    val undoMessage: StateFlow<String?> = _undoMessage.asStateFlow()
+
+    /**
+     * Build 3 (v0.2.0): the scheduled re-scan reminder, and the apps
+     * the latest scan found back on their own.
+     */
+    private val reminderScheduler = ReminderScheduler(application)
+
+    private val _reminder = MutableStateFlow(RescanReminder())
+    val reminder: StateFlow<RescanReminder> = _reminder.asStateFlow()
+
+    private val _reminderDue = MutableStateFlow(false)
+    val reminderDue: StateFlow<Boolean> = _reminderDue.asStateFlow()
+
+    private val _returnedApps = MutableStateFlow<List<RemovalLogEntry>>(emptyList())
+    val returnedApps: StateFlow<List<RemovalLogEntry>> = _returnedApps.asStateFlow()
+
+    /** Counts permission requests, so MainActivity can launch the
+     *  system dialog once per request. */
+    private val _notificationPermissionRequests = MutableStateFlow(0)
+    val notificationPermissionRequests: StateFlow<Int> =
+        _notificationPermissionRequests.asStateFlow()
+
+    private val _notificationsAllowed = MutableStateFlow(false)
+    val notificationsAllowed: StateFlow<Boolean> = _notificationsAllowed.asStateFlow()
+
+    fun refreshNotificationsAllowed() {
+        _notificationsAllowed.value = reminderScheduler.notificationsAllowed()
+    }
+
+    fun askForNotificationPermission() {
+        _notificationPermissionRequests.value += 1
+    }
+
+    fun refreshReminderDue() {
+        _reminderDue.value = isReminderDue(_reminder.value, System.currentTimeMillis())
+    }
+
+    /**
+     * Turn the re-scan reminder on or off. Turning it on schedules
+     * the alarm from the last scan (or from now, when there has been
+     * no scan yet); turning it off cancels the alarm.
+     */
+    fun setReminder(enabled: Boolean, intervalDays: Long) {
+        val now = System.currentTimeMillis()
+        val base = _reminder.value.lastScanMillis.takeIf { it > 0L } ?: now
+        val updated = if (enabled) {
+            _reminder.value.copy(
+                enabled = true,
+                intervalDays = intervalDays,
+                nextDueMillis = nextReminderDueMillis(base, intervalDays),
+            )
+        } else {
+            _reminder.value.copy(enabled = false, nextDueMillis = 0L)
+        }
+        _reminder.value = updated
+        viewModelScope.launch { store.saveReminder(updated) }
+        if (enabled) reminderScheduler.schedule(updated) else reminderScheduler.cancel()
+        refreshReminderDue()
+    }
+
+    /** "Remind me later": push the next reminder out by one interval. */
+    fun snoozeReminder() {
+        if (!_reminder.value.enabled) return
+        val updated = _reminder.value.copy(
+            nextDueMillis = nextReminderDueMillis(
+                System.currentTimeMillis(),
+                _reminder.value.intervalDays,
+            ),
+        )
+        _reminder.value = updated
+        viewModelScope.launch { store.saveReminder(updated) }
+        reminderScheduler.schedule(updated)
+        refreshReminderDue()
+    }
 
     private val _testChecklist = MutableStateFlow(TestChecklist())
     val testChecklist: StateFlow<TestChecklist> = _testChecklist.asStateFlow()
@@ -128,6 +237,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _backup.value = store.backup.first()
             _testChecklist.value = store.testChecklist.first()
             _log.value = store.removalLog.first()
+            _reminder.value = store.reminder.first()
+            _lastBatch.value = store.lastBatch.first()
             val saved = runCatching { Phase.valueOf(store.phase.first()) }.getOrDefault(Phase.INTERVIEW)
             _phase.value = saved
             // Bridge choice: the stored pick wins; otherwise default
@@ -139,9 +250,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 shizuku.selectedBridge = chosen
             }
             refreshShizukuState()
+            refreshReminderDue()
         }
         refreshShizukuState()
         refreshUsageAccess()
+        refreshNotificationsAllowed()
+        refreshReminderDue()
     }
 
     override fun onCleared() {
@@ -181,7 +295,26 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         refreshUsageAccess()
         viewModelScope.launch {
             try {
-                _scan.value = repository.scan { _scanProgress.value = it }
+                val result = repository.scan { _scanProgress.value = it }
+                _scan.value = result
+                // Build 3 (v0.2.0): a scan just happened. Record it for
+                // the reminder, and say which removed apps came back
+                // on their own — those are installed again now.
+                val installed = result.packages
+                    .filter { !it.isUninstalled }
+                    .map { it.packageName }
+                    .toSet()
+                _returnedApps.value = findReturnedApps(_log.value, installed)
+                val now = System.currentTimeMillis()
+                val updated = _reminder.value.copy(lastScanMillis = now).let {
+                    if (it.enabled) {
+                        it.copy(nextDueMillis = nextReminderDueMillis(now, it.intervalDays))
+                    } else it
+                }
+                _reminder.value = updated
+                store.saveReminder(updated)
+                if (updated.enabled) reminderScheduler.schedule(updated)
+                _reminderDue.value = false
             } catch (e: Exception) {
                 _scanError.value = e.message ?: "Scan failed"
             }
@@ -212,67 +345,134 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
 
     /**
-     * Apply the approved list in small batches, checking after each batch
-     * that the launcher is still alive. Stops at the first failure batch
-     * boundary so a problem is caught early.
+     * Build 3 (v0.2.0): apply in small batches, one batch at a time.
+     * The approved list is queued once by [beginApply]; each call to
+     * [applyNextBatch] removes the next chunk of five, after the
+     * screen has asked the user to confirm the backup is still
+     * current for that batch. After each batch the launcher is
+     * checked, and the batch is kept for the undo prompt.
      */
-    fun applyApproved(batchSize: Int = 5) {
-        val approved = approvedList()
-        if (approved.isEmpty() || _applying.value) return
-        _applying.value = true
+    fun beginApply() {
+        if (_applying.value) return
+        _remainingToApply.value = approvedList()
         _applyResults.value = emptyList()
+        _applyHalted.value = false
+        _batchesApplied.value = 0
+        _lastBatch.value = null
+        _undoMessage.value = null
+        viewModelScope.launch { store.clearLastBatch() }
+    }
+
+    fun applyNextBatch(batchSize: Int = 5) {
+        val remaining = _remainingToApply.value
+        if (remaining.isEmpty() || _applying.value || _applyHalted.value) return
+        _applying.value = true
+        _undoMessage.value = null
         viewModelScope.launch {
-            val results = mutableListOf<ApplyResult>()
+            val results = _applyResults.value.toMutableList()
             val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
             val batch = runCatching { store.currentBatch() }.getOrDefault(0) + 1
             val logEntries = mutableListOf<RemovalLogEntry>()
-            var stopped = false
-            for (chunk in approved.chunked(batchSize)) {
-                if (stopped) break
-                for (pkg in chunk) {
-                    val ok = runCatching { shizuku.uninstall(pkg.packageName) }.getOrDefault(false)
-                    results.add(
-                        ApplyResult(
+            val chunk = remaining.take(batchSize)
+            for (pkg in chunk) {
+                val ok = runCatching { shizuku.uninstall(pkg.packageName) }.getOrDefault(false)
+                results.add(
+                    ApplyResult(
+                        packageName = pkg.packageName,
+                        friendlyName = pkg.label,
+                        success = ok,
+                        message = if (ok) "Removed for this user" else "Failed — see the log",
+                    )
+                )
+                if (ok) {
+                    logEntries.add(
+                        RemovalLogEntry(
+                            date = date,
+                            batch = batch,
                             packageName = pkg.packageName,
                             friendlyName = pkg.label,
-                            success = ok,
-                            message = if (ok) "Removed for this user" else "Failed — see the log",
+                            reason = pkg.reason,
+                            risk = pkg.risk,
                         )
                     )
-                    if (ok) {
-                        logEntries.add(
-                            RemovalLogEntry(
-                                date = date,
-                                batch = batch,
-                                packageName = pkg.packageName,
-                                friendlyName = pkg.label,
-                                reason = pkg.reason,
-                                risk = pkg.risk,
-                            )
-                        )
-                    }
-                    _applyResults.value = results.toList()
                 }
-                if (!shizuku.isLauncherAlive()) {
-                    results.add(
-                        ApplyResult(
-                            packageName = "",
-                            friendlyName = "Launcher check",
-                            success = false,
-                            message = "Launcher did not answer after this batch — stopping here. Restore the batch before going on.",
-                        )
+                _applyResults.value = results.toList()
+            }
+            if (!shizuku.isLauncherAlive()) {
+                results.add(
+                    ApplyResult(
+                        packageName = "",
+                        friendlyName = "Launcher check",
+                        success = false,
+                        message = "Launcher did not answer after this batch — stopping here. Restore the batch before going on.",
                     )
-                    _applyResults.value = results.toList()
-                    stopped = true
-                }
+                )
+                _applyResults.value = results.toList()
+                _applyHalted.value = true
             }
             if (logEntries.isNotEmpty()) {
                 store.addLogEntries(logEntries)
                 _log.value = store.removalLog.first()
             }
+            val lastBatch = LastBatch(
+                batchNumber = batch,
+                packages = results
+                    .filter { it.packageName.isNotBlank() }
+                    .takeLast(chunk.size)
+                    .map { BatchPackage(it.packageName, it.friendlyName, it.success) },
+            )
+            _lastBatch.value = lastBatch
+            store.saveLastBatch(lastBatch)
+            _remainingToApply.value = remaining.drop(chunk.size)
+            _batchesApplied.value += 1
             _applying.value = false
         }
     }
+
+    /**
+     * Undo the most recently applied batch: restore every app that
+     * batch actually removed, through the bridge. Apps that cannot
+     * be restored directly are reported, with the removal log and
+     * Canta's Uninstalled tab as the fallback. One-shot: the undo
+     * offer clears whether it fully succeeds or not.
+     */
+    fun undoLastBatch(onDone: (String) -> Unit = {}) {
+        val batch = _lastBatch.value ?: return
+        val toRestore = undoablePackages(batch)
+        if (toRestore.isEmpty()) {
+            onDone("Nothing to undo — that batch removed no apps.")
+            return
+        }
+        viewModelScope.launch {
+            var restored = 0
+            val failed = mutableListOf<String>()
+            for (packageName in toRestore) {
+                val ok = runCatching { shizuku.restore(packageName) }.getOrDefault(false)
+                if (ok) {
+                    store.markRestored(packageName, true)
+                    restored++
+                } else {
+                    failed.add(packageName)
+                }
+            }
+            _log.value = store.removalLog.first()
+            _lastBatch.value = null
+            store.clearLastBatch()
+            val message = if (failed.isEmpty()) {
+                "Undid batch ${batch.batchNumber}: restored $restored app(s)."
+            } else {
+                "Restored $restored of ${toRestore.size} app(s). " +
+                    "${failed.size} could not be restored directly " +
+                    "(${failed.joinToString(", ")}): restore them from " +
+                    "the removal log or Canta's Uninstalled tab."
+            }
+            _undoMessage.value = message
+            onDone(message)
+        }
+    }
+
+    /** Open the selected bridge app — the one-tap path to restart it. */
+    fun openBridgeApp(): Boolean = shizuku.openBridgeApp()
 
     fun restoreOne(packageName: String, onDone: (Boolean) -> Unit = {}) {
         viewModelScope.launch {

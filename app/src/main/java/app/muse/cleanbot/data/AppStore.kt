@@ -34,8 +34,35 @@ class AppStore(private val context: Context) {
     /** Build 2 (v0.2.0): the bridge the user picked — "SHIZUKU" or "SHEVERY". */
     private val bridgeKey = stringPreferencesKey("bridge")
 
+    /** Build 3 (v0.2.0): the scheduled re-scan reminder. */
+    private val reminderKey = stringPreferencesKey("reminder_json")
+
+    /** Build 3 (v0.2.0): the most recently applied batch, for undo. */
+    private val lastBatchKey = stringPreferencesKey("last_batch_json")
+
     val bridge: Flow<String?> = context.dataStore.data.map { prefs ->
         prefs[bridgeKey]
+    }
+
+    val reminder: Flow<RescanReminder> = context.dataStore.data.map { prefs ->
+        prefs[reminderKey]?.let { runCatching { json.decodeFromString<RescanReminder>(it) }.getOrNull() }
+            ?: RescanReminder()
+    }
+
+    val lastBatch: Flow<LastBatch?> = context.dataStore.data.map { prefs ->
+        prefs[lastBatchKey]?.let { runCatching { json.decodeFromString<LastBatch>(it) }.getOrNull() }
+    }
+
+    suspend fun saveReminder(reminder: RescanReminder) {
+        context.dataStore.edit { it[reminderKey] = json.encodeToString(reminder) }
+    }
+
+    suspend fun saveLastBatch(batch: LastBatch) {
+        context.dataStore.edit { it[lastBatchKey] = json.encodeToString(batch) }
+    }
+
+    suspend fun clearLastBatch() {
+        context.dataStore.edit { it.remove(lastBatchKey) }
     }
 
     suspend fun saveBridge(bridge: Bridge) {

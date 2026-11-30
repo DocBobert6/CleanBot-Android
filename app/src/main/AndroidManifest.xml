@@ -22,6 +22,13 @@
     <!-- Shizuku client permission, granted through the Shizuku app itself. -->
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
 
+    <!-- Build 3 (v0.2.0): re-schedule the re-scan reminder and check
+         the bridge after a reboot. RECEIVE_BOOT_COMPLETED is a normal
+         permission. POST_NOTIFICATIONS is a runtime permission
+         (Android 13+): when denied, reminders still show in the app. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <queries>
         <!-- Shizuku server app (thedjchi fork v13.7.0 for Android 17). -->
         <package android:name="moe.shizuku.privileged.api" />
@@ -63,6 +70,25 @@
             android:exported="true"
             android:multiprocess="false"
             android:enabled="true" />
+
+        <!-- Build 3 (v0.2.0): the scheduled re-scan reminder. -->
+        <receiver
+            android:name=".data.ReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="app.muse.cleanbot.ACTION_RESCAN_REMINDER" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Build 3 (v0.2.0): after a reboot, re-schedule the reminder
+             and check whether the bridge came back. -->
+        <receiver
+            android:name=".data.BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>
