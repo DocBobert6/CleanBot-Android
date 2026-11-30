@@ -1,0 +1,139 @@
+package app.muse.cleanbot.ui
+
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import app.muse.cleanbot.AppViewModel
+import app.muse.cleanbot.data.Category
+import app.muse.cleanbot.data.Phase
+import app.muse.cleanbot.data.Suggestion
+
+/**
+ * Phase 4 — Explained table. Remove / Keep / Ask per package, grouped by
+ * category, dangerous or suspicious items at the top. Each row says what
+ * the app is, why to keep or remove it, and the risk if removed.
+ * Unknown packages are Ask, never guessed.
+ */
+@Composable
+fun ReviewScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
+    val scan by viewModel.scan.collectAsState()
+    var filter by remember { mutableStateOf<Category?>(null) }
+
+    ScreenColumn(modifier) {
+        PhaseHeading(
+            "Review",
+            "Decide every row yourself. A preset only pre-selects " +
+                "candidates — nothing here is decided by a preset alone. " +
+                "When in doubt, keep it or leave it on Ask.",
+        )
+        val result = scan
+        if (result == null) {
+            Text("No scan yet. Go back and run the scan first.")
+            NavRow(viewModel = viewModel, onNext = null, previous = Phase.SECURITY)
+            return@ScreenColumn
+        }
+
+        Text("Presets (pre-selection only — every row is still decided here):")
+        for (preset in viewModel.presets) {
+            OutlinedButton(
+                onClick = { viewModel.applyPreset(preset) },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Apply preset: ${preset.name}") }
+            Text(preset.description, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+        }
+        Text(
+            "Conservative = only the safest cross-brand items. Moderate = " +
+                "conservative plus optional Google and vendor apps that are safe " +
+                "to remove only if unused. Both are filtered through the " +
+                "never-remove list.",
+            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+        )
+
+        Text("Filter by category:")
+        for (category in Category.entries) {
+            OutlinedButton(
+                onClick = { filter = if (filter == category) null else category },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    if (filter == category) "Showing: ${category.label} (tap to clear)"
+                    else category.label
+                )
+            }
+        }
+
+        val shown = result.packages.filter { filter == null || it.category == filter }
+        val counts = result.packages.groupingBy { it.suggestion }.eachCount()
+        Text(
+            "Remove: ${counts[Suggestion.REMOVE] ?: 0} · " +
+                "Keep: ${counts[Suggestion.KEEP] ?: 0} · " +
+                "Ask: ${counts[Suggestion.ASK] ?: 0}",
+        )
+        for (pkg in shown) {
+            PackageRow(pkg) { suggestion -> viewModel.setSuggestion(pkg.packageName, suggestion) }
+        }
+
+        NavRow(
+            viewModel = viewModel,
+            onNext = { viewModel.goTo(Phase.APPROVE) },
+            nextLabel = "Continue to approval",
+            previous = Phase.SECURITY,
+        )
+    }
+}
+
+@Composable
+private fun PackageRow(
+    pkg: app.muse.cleanbot.data.ScannedPackage,
+    onSuggestion: (Suggestion) -> Unit,
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        androidx.compose.foundation.layout.Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                (if (pkg.isDangerous) "FLAGGED — " else "") + pkg.label,
+                style = androidx.compose.material3.MaterialTheme.typography.bodyLarge,
+            )
+            Text(pkg.packageName, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+            Text(
+                "${pkg.category.label} · ${if (pkg.isUninstalled) "already uninstalled" else if (pkg.enabled) "enabled" else "disabled"} · " +
+                    "v${pkg.versionName.ifBlank { "?" }} · " +
+                    "installer: ${pkg.installer.ifBlank { "unknown" }}",
+                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+            )
+            if (pkg.udlBadge.isNotBlank()) {
+                Text("Debloat rating: ${pkg.udlBadge}", style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+            }
+            Text(pkg.reason, style = androidx.compose.material3.MaterialTheme.typography.bodyMedium)
+            Text("Risk if removed: ${pkg.risk}", style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+            if (pkg.isNeverRemove) {
+                Text("Never remove — this row is locked to Keep.", style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+            }
+            androidx.compose.foundation.layout.Row(
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+            ) {
+                for (suggestion in Suggestion.entries) {
+                    val selected = pkg.suggestion == suggestion
+                    if (selected) {
+                        Button(onClick = {}) { Text(suggestion.name) }
+                    } else {
+                        OutlinedButton(
+                            onClick = { onSuggestion(suggestion) },
+                            enabled = !pkg.isNeverRemove || suggestion == Suggestion.KEEP,
+                        ) { Text(suggestion.name) }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,6 +1,14 @@
-# Scan output and logs contain personal data about a phone: never commit them
-phone-scan-*/
-cleanup-log-*.tsv
-approved*.txt
-rimossi*.txt
+# Android
+*.iml
+.gradle/
+local.properties
+.idea/
 .DS_Store
+build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.keystore
+*.jks
