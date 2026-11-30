@@ -6,24 +6,32 @@ package app.muse.cleanbot.data
  * Both speak the same Shizuku API: the client library binds through the
  * binder the server sends to any process that declares the Shizuku
  * provider, and the permission request goes through that binder to the
- * server, which shows its own confirmation dialog. Nothing in that path
- * depends on the manager's package name — that was verified against the
- * Shizuku-API source (dev.rikka.shizuku, `MANAGER_APPLICATION_ID` is
- * defined in `ShizukuProvider` but is not used by the client library's
- * binder or permission path) and by LinkSheet's device test with
- * Shevery 14.6.4 and no Compatibility Stub installed.
+ * server, which shows its own confirmation dialog.
  *
- * What this means in practice:
- * - The bridge choice is only about which server app is installed and
- *   started. The scan, review, and removal code never knows the difference.
- * - Shevery's Compatibility Stubs (a fake `moe.shizuku.privileged.api`
- *   package, for apps that hardcode a check for the original Shizuku
- *   package) should NOT be needed by CleanBot, because CleanBot no
- *   longer checks for that package name. It stays as a fallback step
- *   in the UI text if the bridge never shows as running.
- * - On-device testing of the Shevery path on Robert's phone is still
- *   owed: the interop is verified from code and from LinkSheet's
- *   device test, not from CleanBot itself on a phone.
+ * The provider authority is load-bearing. The server delivers its
+ * binder by looking the provider up by authority
+ * `<package>.shizuku` — that exact name, per the Shizuku-API README,
+ * the provider Javadoc, and the demo manifest, and every working
+ * client uses it. v0.2.0 declared the provider as
+ * `<package>.shizuku.provider` instead, so the server's lookup found
+ * nothing, the binder was never delivered, `Shizuku.pingBinder()`
+ * stayed false, and the bridge never showed as running on-device in
+ * any build — all prior verification was CI + APK parsing only.
+ * Fixed in v0.2.1: the authority is now `<package>.shizuku`, guarded
+ * by a regression test (BridgeTest) and by tools/check_manifest_dex.py.
+ * Do not rename it.
+ *
+ * Shevery's Compatibility Stubs: Shevery 14.6 and later deprecate the
+ * Shizuku API in favour of the native Shevery API. Legacy Shizuku apps
+ * need Compatibility Stubs enabled in Shevery's Settings to be served
+ * the Shizuku binder at all. That is fallback guidance in the UI, not
+ * a claim that the stub is unnecessary — the v0.2.0 claim that no stub
+ * was needed was disproved on Robert's phone (Shevery 14.6, then 15.0,
+ * running, stub enabled, CleanBot still "not running" — because the
+ * authority, not the stub, was the fault).
+ *
+ * On-device proof is still owed: the Bridge screen showing Shevery
+ * running on Robert's phone. CI cannot prove binder delivery.
  */
 enum class Bridge(
     val packageName: String,

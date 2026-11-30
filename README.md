@@ -16,17 +16,19 @@ other-platform mode in this app.
 
 - App name: **CleanBot**
 - App ID: `app.muse.cleanbot`
-- Version: **0.2.0-build3** (versionCode 4) — Build 3 of v0.2.0, the
-  final build: scheduled re-scan reminders (with detection of apps
-  that came back on their own), a notice when the bridge stops after
-  a reboot, backup re-confirmation before each batch, and an undo
-  prompt after each batch. Build 2 shipped 2026-11-30 (release
-  v0.2.0-build2); Build 1 shipped 2026-11-30 (release v0.2.0-build1);
-  v0.1.0 shipped 2026-11-30 (release v0.1.0).
+- Version: **0.2.1** (versionCode 5) — bridge fix: the Shizuku
+  provider authority is corrected to `app.muse.cleanbot.shizuku`
+  (v0.2.0 shipped `.shizuku.provider`, so the server never delivered
+  the binder and the bridge never showed as running on-device),
+  Bridge guidance no longer claims no Compatibility Stub is needed.
+  v0.2.0-build3 shipped 2026-11-30 (release v0.2.0-build3); Build 2
+  shipped 2026-11-30 (release v0.2.0-build2); Build 1 shipped
+  2026-11-30 (release v0.2.0-build1); v0.1.0 shipped 2026-11-30
+  (release v0.1.0).
 - Target phone: Pixel 10a, Android 17 QPR3
 - minSdk 31, targetSdk 37, compileSdk 37
 - Distribution: **GitHub releases only**, numbered releases
-- Status: **v0.2.0-build3 is in development — no release yet.** A release is
+- Status: **v0.2.1 released** (release v0.2.1). A release is
   published only after CI is green and the APK is verified from a
   download of the release artifact. Do not treat this README as
   evidence the app is built or released.
@@ -95,11 +97,13 @@ titles in `data/Models.kt`, not 0–8.
    through wireless debugging (Developer options > wireless debugging >
    pairing code > start), and offers install links for Canta, Hail,
    and App Manager. Shevery support is new in Build 2: CleanBot talks
-   to Shevery through the same Shizuku API, and no Compatibility Stub
-   should be needed — but the Shevery path has not yet been tested on
-   a real phone with CleanBot itself. If the bridge never shows as
-   running with Shevery, enable Compatibility Stubs in Shevery's
-   Settings and check again.
+   to Shevery through the same Shizuku API. Shevery 14.6 and later
+   deprecate the Shizuku API in favour of the native Shevery API — if
+   the bridge never shows as running with Shevery, enable
+   Compatibility Stubs in Shevery's Settings and check again. The
+   Shevery path has not yet been tested on a real phone with CleanBot
+   itself; the v0.2.0 claim that no stub was needed was disproved on
+   the device (the fault was the provider authority, fixed in v0.2.1).
 4. **Deep scan** — binds to the bridge service, requests permission,
    and lists ALL packages through bridge shell package commands:
    system, user, disabled, and previously uninstalled. The installer
@@ -279,7 +283,7 @@ settings.gradle.kts          rootProject.name "CleanBot"
 build.gradle.kts             root build file
 gradle.properties            JVM args, AndroidX, Kotlin code style
 gradle/libs.versions.toml    versions, incl. Shizuku client 13.1.0 (pinned)
-app/build.gradle.kts         applicationId, SDK levels, version 0.2.0-build3 / code 4
+app/build.gradle.kts         applicationId, SDK levels, version 0.2.1 / code 5
 app/proguard-rules.pro       release ProGuard rules (minify off)
 app/src/main/AndroidManifest.xml   single Activity, Shizuku provider, queries, usage-access permission
 app/src/main/java/app/muse/cleanbot/
