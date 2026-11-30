@@ -16,6 +16,7 @@ import app.muse.cleanbot.data.ScannedPackage
 import app.muse.cleanbot.data.ShizukuManager
 import app.muse.cleanbot.data.Suggestion
 import app.muse.cleanbot.data.TestChecklist
+import app.muse.cleanbot.data.UsageStatsCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -72,6 +73,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val _shizukuState = MutableStateFlow(ShizukuManager.State.NOT_INSTALLED)
     val shizukuState: StateFlow<ShizukuManager.State> = _shizukuState.asStateFlow()
 
+    /** Build 1 (v0.2.0): whether usage access is granted, so the scan
+     *  and review screens can show per-app size / foreground time /
+     *  data use — or guide the user to grant it. */
+    private val usageCollector = UsageStatsCollector(application)
+    private val _usageAccessGranted = MutableStateFlow(false)
+    val usageAccessGranted: StateFlow<Boolean> = _usageAccessGranted.asStateFlow()
+
+    fun refreshUsageAccess() {
+        _usageAccessGranted.value = usageCollector.hasUsageAccess()
+    }
+
     val presets: List<Preset> by lazy {
         listOf(bundled.conservativePreset(), bundled.moderatePreset())
     }
@@ -88,6 +100,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _phase.value = saved
         }
         refreshShizukuState()
+        refreshUsageAccess()
     }
 
     override fun onCleared() {
@@ -126,6 +139,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun runScan() {
         _scanError.value = null
         _scanProgress.value = 0f
+        // Re-check here: the user may have granted usage access in
+        // Settings since the screen was first shown.
+        refreshUsageAccess()
         viewModelScope.launch {
             try {
                 _scan.value = repository.scan { _scanProgress.value = it }

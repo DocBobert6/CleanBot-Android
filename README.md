@@ -16,11 +16,13 @@ other-platform mode in this app.
 
 - App name: **CleanBot**
 - App ID: `app.muse.cleanbot`
-- Version: **0.1.0** (versionCode 1)
+- Version: **0.2.0-build1** (versionCode 2) — Build 1 of v0.2.0:
+  review-table search / filter / sort and per-app size, foreground
+  time, and data use. v0.1.0 shipped 2026-11-30 (release v0.1.0).
 - Target phone: Pixel 10a, Android 17 QPR3
 - minSdk 31, targetSdk 37, compileSdk 37
 - Distribution: **GitHub releases only**, numbered releases
-- Status: **v0.1.0 is in development — no release yet.** A release is
+- Status: **v0.2.0-build1 is in development — no release yet.** A release is
   published only after CI is green and the APK is verified from a
   download of the release artifact. Do not treat this README as
   evidence the app is built or released.
@@ -89,7 +91,10 @@ titles in `data/Models.kt`, not 0–8.
    comes from Shizuku; version, install date, and label come from the
    local PackageManager and are present only for installed packages —
    uninstalled packages show no version and no install date. Shows
-   counts and progress.
+   counts and progress. When usage access is granted (Settings >
+   Special app access > Usage access), the scan also collects each
+   app's size, foreground time, and data use for the last 7 days;
+   without it those rows say "not available" and the scan still works.
 - **Security audit** (between scan and review, unnumbered) — guided
   checklist, because Canta does not do this: device admins, device /
   profile owner, accessibility services, notification listeners,
@@ -109,7 +114,12 @@ titles in `data/Models.kt`, not 0–8.
    remove it, and the risk if removed. Unknown packages are Ask, never
    guessed. Ratings come from the bundled Universal Debloat List badge
    data and the bundled bloat catalog. Nothing is decided from a preset
-   alone.
+   alone. Search by app name or package, filter by category and by
+   decision, and sort by risk (flagged first, then Remove, Ask, Keep),
+   by size (largest first), or by name. Each row also shows size,
+   foreground time, and data use for the last 7 days when usage access
+   is granted — foreground time is the battery-use proxy, because
+   Android does not let apps read per-app background battery directly.
 6. **Approve** — shows the final removal list only. The app proceeds
    only on an explicit yes covering exactly that list.
 7. **Apply** — small batches (five at a time) through Shizuku:
@@ -149,6 +159,9 @@ titles in `data/Models.kt`, not 0–8.
 
 - No INTERNET permission. All reference data is bundled in `assets/`.
   Install links open in the browser through an intent.
+- Usage access (`PACKAGE_USAGE_STATS`) is optional and granted by the
+  user in Settings, only to read per-app size, foreground time, and
+  data use on the device. No usage data leaves the device.
 - Package lists stay on the device. The removal log and interview
   answers are stored on-device only (DataStore).
 - Sharing a package list with Muse means that list is in the
@@ -231,18 +244,20 @@ settings.gradle.kts          rootProject.name "CleanBot"
 build.gradle.kts             root build file
 gradle.properties            JVM args, AndroidX, Kotlin code style
 gradle/libs.versions.toml    versions, incl. Shizuku client 13.1.0 (pinned)
-app/build.gradle.kts         applicationId, SDK levels, version 0.1.0 / code 1
+app/build.gradle.kts         applicationId, SDK levels, version 0.2.0-build1 / code 2
 app/proguard-rules.pro       release ProGuard rules (minify off)
-app/src/main/AndroidManifest.xml   single Activity, Shizuku provider, queries
+app/src/main/AndroidManifest.xml   single Activity, Shizuku provider, queries, usage-access permission
 app/src/main/java/app/muse/cleanbot/
   MainActivity.kt            single Activity, 11-screen phase state machine
   CleanBotApp.kt           Application class
-  AppViewModel.kt            phase state, scan, apply, log
+  AppViewModel.kt            phase state, scan, apply, log, usage-access state
   data/Models.kt             phases, packages, log, presets
   data/ShizukuManager.kt     Shizuku detection, permission, shell commands
-  data/PackageRepository.kt  scan + explained-table logic
+  data/PackageRepository.kt  scan + explained-table logic + usage enrichment
   data/BundledDataLoader.kt  bundled JSON assets
   data/AppStore.kt           DataStore: interview, backup, log, tests
+  data/ReviewFilters.kt      review-table search / filter / sort, byte + minute formatting (Build 1)
+  data/UsageStatsCollector.kt  per-app size / foreground time / data use, last 7 days (Build 1)
   ui/                        11 screen files + Common.kt (Interview,
                              Backup, Shizuku, Scan, SecurityAudit, Review,
                              Approve, Apply, Rescan, Log, CloseDown)
@@ -251,6 +266,7 @@ app/src/main/assets/         never_remove, bloat_catalog, udl_badges,
                              security_audit (6 JSON files, see above)
 app/src/main/res/            launcher icons, strings, theme
 app/src/test/.../MainActivityTest.kt   Robolectric startup test
+app/src/test/.../ReviewFiltersTest.kt  Build 1 filter / sort / formatting / usage-access tests
 tools/dex_guard.py           fail if any app method exceeds 255 registers
 tools/check_manifest_dex.py  manifest components must resolve in the dex
 tools/dexutil.py             shared dex-reading helpers for the two tools
@@ -260,5 +276,5 @@ README.md                    this file
 .gitignore
 ```
 
-46 files in total. Every file listed above exists in this tree; nothing
+60 files in total. Every file listed above exists in this tree; nothing
 listed here is aspirational.

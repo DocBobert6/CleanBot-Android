@@ -72,6 +72,11 @@ data class ScannedPackage(
     val udlBadge: String = "",
     val isDangerous: Boolean = false,
     val isNeverRemove: Boolean = false,
+    /** Build 1 (v0.2.0): per-app usage for the last 7 days. -1 means
+     *  "not available" — usage access not granted, or no data. */
+    val sizeBytes: Long = -1L,
+    val foregroundMinutes: Long = -1L,
+    val dataBytes: Long = -1L,
 )
 
 @Serializable

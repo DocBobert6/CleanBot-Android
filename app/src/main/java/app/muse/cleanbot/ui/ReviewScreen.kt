@@ -17,18 +17,26 @@ import androidx.compose.ui.unit.dp
 import app.muse.cleanbot.AppViewModel
 import app.muse.cleanbot.data.Category
 import app.muse.cleanbot.data.Phase
+import app.muse.cleanbot.data.ReviewFilter
+import app.muse.cleanbot.data.ReviewSort
 import app.muse.cleanbot.data.Suggestion
+import app.muse.cleanbot.data.applyReviewFilter
+import app.muse.cleanbot.data.usageLine
 
 /**
  * Phase 4 — Explained table. Remove / Keep / Ask per package, grouped by
  * category, dangerous or suspicious items at the top. Each row says what
  * the app is, why to keep or remove it, and the risk if removed.
  * Unknown packages are Ask, never guessed.
+ *
+ * Build 1 (v0.2.0): search by name or package, filter by suggestion,
+ * sort by risk / size / name, and per-row size, foreground time, and
+ * data use for the last 7 days (when usage access is granted).
  */
 @Composable
 fun ReviewScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
     val scan by viewModel.scan.collectAsState()
-    var filter by remember { mutableStateOf<Category?>(null) }
+    var filter by remember { mutableStateOf(ReviewFilter()) }
 
     ScreenColumn(modifier) {
         PhaseHeading(
@@ -60,26 +68,70 @@ fun ReviewScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
             style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
         )
 
+        QuestionField(
+            label = "Search by app name or package",
+            value = filter.query,
+            onChange = { filter = filter.copy(query = it) },
+        )
+
         Text("Filter by category:")
         for (category in Category.entries) {
             OutlinedButton(
-                onClick = { filter = if (filter == category) null else category },
+                onClick = {
+                    filter = filter.copy(
+                        category = if (filter.category == category) null else category,
+                    )
+                },
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    if (filter == category) "Showing: ${category.label} (tap to clear)"
+                    if (filter.category == category) "Showing: ${category.label} (tap to clear)"
                     else category.label
                 )
             }
         }
 
-        val shown = result.packages.filter { filter == null || it.category == filter }
+        Text("Filter by decision:")
+        for (suggestion in Suggestion.entries) {
+            OutlinedButton(
+                onClick = {
+                    filter = filter.copy(
+                        suggestion = if (filter.suggestion == suggestion) null else suggestion,
+                    )
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    if (filter.suggestion == suggestion) "Showing: ${suggestion.name} (tap to clear)"
+                    else suggestion.name
+                )
+            }
+        }
+
+        Text("Sort by:")
+        for (sort in ReviewSort.entries) {
+            OutlinedButton(
+                onClick = { filter = filter.copy(sort = sort) },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    when (sort) {
+                        ReviewSort.RISK -> "Risk (flagged first, then Remove, Ask, Keep)"
+                        ReviewSort.SIZE -> "Size (largest first)"
+                        ReviewSort.NAME -> "Name (A–Z)"
+                    } + if (filter.sort == sort) " ✓" else ""
+                )
+            }
+        }
+
+        val shown = applyReviewFilter(result.packages, filter)
         val counts = result.packages.groupingBy { it.suggestion }.eachCount()
         Text(
             "Remove: ${counts[Suggestion.REMOVE] ?: 0} · " +
                 "Keep: ${counts[Suggestion.KEEP] ?: 0} · " +
                 "Ask: ${counts[Suggestion.ASK] ?: 0}",
         )
+        Text("Showing ${shown.size} of ${result.packages.size} apps.")
         for (pkg in shown) {
             PackageRow(pkg) { suggestion -> viewModel.setSuggestion(pkg.packageName, suggestion) }
         }
@@ -114,6 +166,7 @@ private fun PackageRow(
             if (pkg.udlBadge.isNotBlank()) {
                 Text("Debloat rating: ${pkg.udlBadge}", style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
             }
+            Text(usageLine(pkg), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
             Text(pkg.reason, style = androidx.compose.material3.MaterialTheme.typography.bodyMedium)
             Text("Risk if removed: ${pkg.risk}", style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
             if (pkg.isNeverRemove) {
