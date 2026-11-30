@@ -164,8 +164,18 @@ class ReviewFiltersTest {
     }
 
     @Test
-    fun usageAccessDeniedByDefaultUnderTest() {
+    fun usageAccessDeniedMeansNothingCollected() {
+        // Robolectric's AppOps shadow defaults every op to ALLOWED, so
+        // deny the usage-stats op explicitly — this is the state a real
+        // phone is in before the user grants usage access in Settings.
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val appOps = context.getSystemService(android.app.AppOpsManager::class.java)
+        org.robolectric.Shadows.shadowOf(appOps).setMode(
+            android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
+            android.os.Process.myUid(),
+            context.packageName,
+            android.app.AppOpsManager.MODE_IGNORED,
+        )
         val collector = UsageStatsCollector(context)
         assertFalse(collector.hasUsageAccess())
         assertTrue(collector.collectAll(listOf("com.example.app" to 1000)).isEmpty())
